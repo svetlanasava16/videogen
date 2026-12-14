@@ -13,7 +13,7 @@ import { pathToFileURL } from "node:url";
 import { and, asc, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
 import { Episode, NARRATOR, TEST_VOICES, pick, type Locale } from "@jf/core";
 import { connect, schema as T, type Db } from "@jf/db";
-import { AUDIENCE, LIMITS, caption, compilationCaption, disclosure, settings, type Kind, type Platform } from "./publish/captions.js";
+import { AUDIENCE, LIMITS, caption, compilationCaption, disclosure, jokeText, settings, type Kind, type Platform } from "./publish/captions.js";
 import { loadCompilations } from "./compile.js";
 import * as P from "./publish/postiz.js";
 import { ROOT } from "./util.js";
@@ -134,10 +134,12 @@ async function planCompilations(db: Db, acc: typeof T.accounts.$inferSelect, tim
     (await db.select({ id: T.episodes.id, title: T.episodes.title, text: T.jokes.text, jl: T.jokes.locale }).from(T.episodes).innerJoin(T.jokes, eq(T.jokes.id, T.episodes.jokeId)))
       .map((r) => [r.id, { title: r.title, text: r.jl === acc.locale ? r.text : undefined }]),
   );
+  // переводной анекдот: оригинала на языке аккаунта нет — в подпись идёт текст сценария (реплики эпизода)
+  const textOf = (id: string) => eps.get(id)?.text ?? jokeText(Episode.parse(JSON.parse(readFileSync(join(ROOT, "content", "episodes", `${id}.json`), "utf8"))));
   const rowsOut = specs.slice(0, free.length).map((c, i) => ({
     accountId: acc.id, compilationId: c.id, episodeId: null, kind: "compilation", title: c.title, disclosureVersion: disclosure().version, aiFlag: true,
     state: "planned", scheduledAt: free[i],
-    caption: compilationCaption(c.episodes.map((e) => eps.get(e) ?? { title: e }), acc.locale as Locale, c.episodes.some((e) => !e.startsWith(`${acc.locale}-`)), acc.platform as Platform),
+    caption: compilationCaption(c.episodes.map((e) => ({ title: eps.get(e)?.title ?? e, text: textOf(e) })), acc.locale as Locale, c.episodes.some((e) => !e.startsWith(`${acc.locale}-`)), acc.platform as Platform),
   }));
   for (const r of rowsOut) console.log(`${r.scheduledAt.toISOString()}  ${r.compilationId!.padEnd(24)} ${r.title}`);
   if (!rowsOut.length) console.log("нет отрендеренных сборников: pnpm compile --locale … затем pnpm render --compilation <id>");
