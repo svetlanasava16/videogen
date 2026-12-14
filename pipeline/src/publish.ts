@@ -5,6 +5,7 @@
  *   pnpm posts push [--account yt-ru] [--limit 20] [--draft] [--private] [--dry-run]
  *   pnpm posts sync                              — статусы и ссылки из Postiz → posts
  *   pnpm posts list [--account yt-ru]            — что запланировано
+ *   pnpm posts recaption [--account ig-ru]       — пересобрать подписи запланированных постов по текущим правилам (captions.ts)
  * Правила: маркировка ИИ всегда (content/disclosure.json); 1–3 видео в день на канал; подряд не повторяем фон и главного героя.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -245,6 +246,29 @@ async function list(db: Db) {
   for (const r of rows) console.log(`${String(r.id).padStart(5)} ${r.accountId.padEnd(6)} ${r.kind.padEnd(11)} ${r.state.padEnd(9)} ${r.scheduledAt.toISOString()} ${r.episodeId ?? r.compilationId} ${r.url ?? ""}${r.error ? " ERR " + r.error.slice(0, 60) : ""}`);
 }
 
+/** Подписи запланированных постов по текущим правилам: после правок captions.ts / disclosure.json. */
+async function recaption(db: Db) {
+  const only = arg("account");
+  const accs = (await db.select().from(T.accounts)).filter((a) => !only || a.id === only);
+  let n = 0;
+  for (const acc of accs) {
+    const rows = await db.select().from(T.posts).where(and(eq(T.posts.accountId, acc.id), eq(T.posts.state, "planned")));
+    for (const p of rows) {
+      let cap: string | undefined;
+      const epOf = (id: string) => Episode.parse(JSON.parse(readFileSync(join(ROOT, "content", "episodes", `${id}.json`), "utf8")));
+      if (p.compilationId) {
+        const c = loadCompilations().find((x) => x.id === p.compilationId);
+        if (c) cap = compilationCaption(c.episodes.map((e) => ({ title: epOf(e).title })), acc.locale as Locale, c.episodes.some((e) => !e.startsWith(`${acc.locale}-`)), acc.platform as Platform);
+      } else if (p.episodeId) {
+        const ep = epOf(p.episodeId);
+        cap = caption(ep, acc.platform as Platform, p.kind as Kind, { translated: !p.episodeId.startsWith(`${acc.locale}-`) && !p.episodeId.startsWith("custom-") });
+      }
+      if (cap && cap !== p.caption) { await db.update(T.posts).set({ caption: cap, disclosureVersion: disclosure().version, updatedAt: new Date() }).where(eq(T.posts.id, p.id)); n++; }
+    }
+  }
+  console.log(`подписей обновлено: ${n}`);
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const cmd = process.argv[2];
   const { db, close } = connect();
@@ -254,6 +278,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     else if (cmd === "sync") await sync(db);
     else if (cmd === "accounts") await accounts();
     else if (cmd === "list") await list(db);
+    else if (cmd === "recaption") await recaption(db);
     else {
       console.error("usage: publish accounts|plan|push|sync|list (see header of pipeline/src/publish.ts)");
       process.exitCode = 1;

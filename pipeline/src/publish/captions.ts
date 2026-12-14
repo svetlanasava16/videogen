@@ -56,8 +56,8 @@ export function caption(ep: Episode, platform: Platform, kind: Kind, opts: { tra
   const note = [kind === "text" ? d.text[ep.locale] : d.video[ep.locale], opts.translated ? d.translated[ep.locale] : ""].filter(Boolean).join(" ");
   const body = opts.originalText && !opts.translated ? opts.originalText.trim() : jokeText(ep);
   if (kind === "text") return finish(`${body}\n\n${note}`);
-  const full = finish(`${ep.title}\n\n${body}\n\n${tags}\n\n${note}`);
-  return full.length <= LIMITS[platform] ? full : finish(`${ep.title}\n\n${tags}\n\n${note}`);
+  // видео: только название, хэштеги и маркировка. Текст анекдота в подпись не идёт — он публикуется отдельно в Threads (kind text)
+  return finish(`${ep.title}\n\n${tags}\n\n${note}`);
 }
 
 /** provider settings для Postiz (поля сверены с DTO Postiz). Флаги ИИ включены везде, где площадка их принимает. */
@@ -100,10 +100,7 @@ export const AUDIENCE: Record<Locale, { from: number; to: number; utcOffset: num
  */
 export function compilationCaption(items: { title: string; text?: string }[], locale: Locale, translated: boolean, platform: Platform = "instagram") {
   const d = disclosure();
-  const limit = LIMITS[platform];
   const tail = `${tagsFor(locale, platform)}\n\n${[d.video[locale], translated ? d.translated[locale] : ""].filter(Boolean).join(" ")}`;
-  const withTexts = items.map((it, i) => `${i + 1}. ${it.title}${it.text ? `\n${it.text.trim()}` : ""}`).join("\n\n");
-  const full = finish(`${withTexts}\n\n${tail}`);
-  if (full.length <= limit) return full;
+  // только названия: тексты анекдотов публикуются отдельно в Threads
   return finish(`${items.map((it, i) => `${i + 1}. ${it.title}`).join("\n")}\n\n${tail}`);
 }
