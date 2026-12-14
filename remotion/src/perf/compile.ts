@@ -231,7 +231,7 @@ export function compileEpisode(ep: Episode, probe?: ProbeFn): Performance {
       from: sec(l.startFrame, fps), to: sec(l.endFrame, fps),
       words: l.words.map((w) => ({ text: w.text, from: sec(w.startFrame, fps), to: sec(w.endFrame, fps) })),
       ...(l.offscreen ? { offscreen: true } : {}), punch: l.punch,
-      ...(l.audioFile ? { audio: { file: l.audioFile, from: sec(l.audioFrom ?? l.startFrame, fps), rate: l.rate } } : {}),
+      ...(l.audioFile ? { audio: { file: l.audioFile, from: sec(l.audioFrom ?? l.startFrame, fps), rate: l.rate, ...(l.gainDb ? { gain: Math.round(Math.pow(10, l.gainDb / 20) * 1000) / 1000 } : {}) } } : {}),
     })),
     audio: {
       ...(tl.music ? { music: tl.music.file } : {}),

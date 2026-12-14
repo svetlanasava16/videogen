@@ -21,6 +21,8 @@ export type TimedLine = {
   words: { text: string; startFrame: number; endFrame: number }[];
   /** Файл озвучки (относительно public/), если реплика озвучена. */
   audioFile?: string;
+  /** Поправка громкости реплики, дБ (lines[].audio.gainDb). */
+  gainDb?: number;
   /** С какого кадра играть mp3 (раньше startFrame на тишину в начале файла). */
   audioFrom?: number;
   /** Индекс сцены. */
@@ -96,6 +98,9 @@ export const WALK_SEC = 0.7;
 const PROP_SEC = 0.35;
 /** Пауза между репликами и перед панчлайном (секунды): живой рассказ без провалов. */
 const GAP_SEC = 0.08;
+/** Темп речи после ускорения не ниже MIN_LPS букв в секунду; множитель скорости не больше MAX_RATE. */
+const MIN_LPS = 14;
+const MAX_RATE = 1.35;
 const PUNCH_GAP_SEC = 0.25;
 /** Действие по умолчанию длится; подойти к цели. */
 const ACT_SEC = 1.2;
@@ -270,17 +275,21 @@ export function buildTimeline(ep: Episode) {
       started = true;
       // без цензуры — только для неозвученных реплик (озвучена чистая версия)
       const shown = ep.explicit && !l.audio && l.uncensored ? l.uncensored : l.text;
-      const rate = l.character === "narrator" ? TEMPO.narrator : TEMPO.characters;
       const raw: WordTiming[] = l.audio ? l.audio.words : estimateWords(shown);
       // тишина в начале и в конце mp3 не в счёт: реплика — от первого до последнего слова
       const lead = l.audio && raw.length ? raw[0].start : 0;
       const speech = l.audio && raw.length ? raw[raw.length - 1].end - lead : lineDuration(l);
+      // темп: общий (content/voices.json → tempo), а затянутую реплику (голос медленнее MIN_LPS букв/с) ускоряем до него, но не больше MAX_RATE
+      const base = l.character === "narrator" ? TEMPO.narrator : TEMPO.characters;
+      const letters = (l.text.match(/\p{L}/gu) ?? []).length;
+      const natural = l.audio && speech > 0.3 ? letters / speech : MIN_LPS;
+      const rate = Math.round(Math.max(base, Math.min(MAX_RATE, MIN_LPS / Math.max(natural, 1e-6))) * 100) / 100;
       const dur = speech / rate;
       lines.push({
         id: l.id, character: l.character, text: shown, emotion: l.emotion,
         startFrame: f(t), endFrame: f(t + dur),
         words: raw.map((w) => ({ text: w.text, startFrame: f(t + (w.start - lead) / rate), endFrame: f(t + (w.end - lead) / rate) })),
-        audioFile: l.audio?.file, audioFrom: f(t - lead / rate), scene: si, punch: l.id === lastLineId, offscreen: l.offscreen, rate,
+        audioFile: l.audio?.file, gainDb: l.audio?.gainDb, audioFrom: f(t - lead / rate), scene: si, punch: l.id === lastLineId, offscreen: l.offscreen, rate,
       });
       t += dur;
       if (l.id === lastLineId) punchEnd = t;

@@ -7,6 +7,8 @@ const VOICE_VOL = 1;
 const LAUGH_VOL = 0.7;
 const MUSIC_VOL = 0.1;
 const MUSIC_DUCKED = 0.05;
+/** дБ → множитель громкости; больше 1 — усиление (при рендере Remotion это поддерживает). */
+const gain = (db?: number) => (db ? Math.pow(10, db / 20) : 1);
 const FADE = 15; // кадров (0,5 с при 30 fps)
 
 /**
@@ -32,7 +34,7 @@ export const Soundtrack = ({ tl }: { tl: TL }) => {
       )}
       {tl.lines.filter((l) => l.audioFile).map((l) => (
         <Sequence key={`v-${l.id}`} from={l.audioFrom ?? l.startFrame} layout="none">
-          <Html5Audio src={staticFile(l.audioFile!)} volume={VOICE_VOL} playbackRate={l.rate} />
+          <Html5Audio src={staticFile(l.audioFile!)} volume={VOICE_VOL * gain(l.gainDb)} playbackRate={l.rate} />
         </Sequence>
       ))}
       {tl.outro.map((o) => (

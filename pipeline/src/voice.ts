@@ -6,6 +6,7 @@
  *   pnpm voice preview <кукла|narrator> --locale ru [--text "…"]  — пробная фраза → out/voice-preview/
  *   pnpm voice run <episodeId…> | --locale ru --top 30 [--yes] [--provider fake] [--no-laughs]
  *     (кроме реплик озвучивает смех каждой куклы в конце — content/voices.json → laughModel, по умолчанию eleven_v3)
+ *   pnpm voice level [<episodeId…>] [--target -19]             — выровнять громкость реплик (lines[].audio.gainDb), бесплатно, локально
  *   pnpm voice check                                        — устаревшая озвучка (текст поменялся), пропавшие файлы
  *   pnpm voice verify <episodeId…> | --compilation <id> | --locale ru --top 30 [--max-wer 0.2]
  *                                                           — распознать озвученные реплики (VoiceStudio, локально) и сравнить с текстом
@@ -326,6 +327,7 @@ async function run() {
     const keep = new Set([...lines.map((l) => `${l.id}.mp3`), ...[...laughs.keys()].map((c) => `laugh-${c}.mp3`)]);
     for (const f of readdirSync(dir)) if (!keep.has(f)) rmSync(join(dir, f));
     writeRaw(join(EPISODES, p.f), p.ep);
+    level([p.ep.id]); // выровнять громкость новых реплик
     console.log(`✓ ${p.ep.id}`);
   }
   console.log("готово: git add content/episodes remotion/public/audio/voice && git commit && git push");
@@ -545,11 +547,59 @@ function check() {
   } else console.log("всё актуально");
 }
 
+/**
+ * Громкость реплик. Голоса ElevenLabs выходят с разной громкостью (до 14 дБ между репликами одного эпизода),
+ * поэтому для каждой реплики меряем уровень речи (RMS по кадрам 20 мс громче −40 dBFS, паузы не в счёт)
+ * и пишем поправку lines[].audio.gainDb = target − уровень: монтаж (Soundtrack) применяет её как громкость.
+ * Поправка ограничена −9…+12 дБ и так, чтобы пик не поднялся выше −1 dBFS. Файлы mp3 не меняются.
+ */
+export function levelOf(file: string) {
+  const tmp = join(ROOT, "out", "level-tmp.wav");
+  mkdirSync(dirname(tmp), { recursive: true });
+  tool("ffmpeg", ["-y", "-hide_banner", "-loglevel", "error", "-i", file, "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", tmp]);
+  const buf = readFileSync(tmp);
+  rmSync(tmp, { force: true });
+  // в wav от ffmpeg перед данными бывает блок LIST: ищем chunk "data", иначе байты заголовка читаются как звук
+  let off = 12;
+  while (off + 8 <= buf.length && buf.toString("ascii", off, off + 4) !== "data") off += 8 + buf.readUInt32LE(off + 4);
+  const start = off + 8, len = Math.min(buf.readUInt32LE(off + 4), buf.length - start) & ~1;
+  const pcm = new Int16Array(buf.buffer.slice(buf.byteOffset + start, buf.byteOffset + start + len));
+  const F = 320;
+  let sum = 0, n = 0, peak = 0;
+  for (let i = 0; i + F <= pcm.length; i += F) {
+    let e = 0;
+    for (let j = i; j < i + F; j++) { const v = pcm[j] / 32768; e += v * v; peak = Math.max(peak, Math.abs(v)); }
+    if (10 * Math.log10(e / F + 1e-12) > -40) { sum += e; n += F; }
+  }
+  const db = (x: number) => Math.round(x * 10) / 10;
+  return { speechDb: n ? db(10 * Math.log10(sum / n)) : -99, peakDb: db(20 * Math.log10(peak + 1e-9)) };
+}
+
+function level(ids?: string[]) {
+  ids ??= positional();
+  const target = Number(arg("target", "-19"));
+  const files = episodeFiles().filter((f) => !ids!.length || ids!.includes(f.replace(/\.json$/, "")));
+  for (const f of files) {
+    const ep = readRaw(join(EPISODES, f));
+    const lines = (ep.lines as Raw[]).filter((l) => l.audio?.file);
+    if (!lines.length) continue;
+    const out: string[] = [];
+    for (const l of lines) {
+      const { speechDb, peakDb } = levelOf(join(ROOT, "remotion", "public", l.audio.file));
+      const g = Math.min(target - speechDb, 12, -1 - peakDb);
+      l.audio.gainDb = Math.round(Math.max(-9, g) * 2) / 2;
+      out.push(`${l.id} ${speechDb}→${(speechDb + l.audio.gainDb).toFixed(1)}`);
+    }
+    writeRaw(join(EPISODES, f), ep);
+    console.log(`✓ ${ep.id}: ${out.join(", ")}`);
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const cmd = process.argv[2];
-  const cmds: Record<string, () => unknown> = { cast, search, assign, preview, run, check, verify, "vs-voices": vsVoices, casting, "apply-casting": applyCasting, doctor };
+  const cmds: Record<string, () => unknown> = { cast, search, assign, preview, run, level, check, verify, "vs-voices": vsVoices, casting, "apply-casting": applyCasting, doctor };
   if (!cmds[cmd]) {
-    console.error("usage: voice cast|search|assign|preview|run|check|verify|vs-voices|doctor (см. шапку pipeline/src/voice.ts)");
+    console.error("usage: voice cast|search|assign|preview|run|level|check|verify|vs-voices|doctor (см. шапку pipeline/src/voice.ts)");
     process.exitCode = 1;
   } else await cmds[cmd]();
 }

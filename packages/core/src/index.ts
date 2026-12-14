@@ -40,6 +40,8 @@ export const Line = z.object({
       model: z.string().optional(),
       /** Хэш текста реплики на момент озвучки: не совпадает с текущим → озвучка устарела. */
       textHash: z.string().optional(),
+      /** Поправка громкости при монтаже, дБ (pnpm voice level): реплики эпизода звучат ровно. */
+      gainDb: z.number().optional(),
     })
     .optional(),
   /** Пауза после реплики, сек (комическая пауза перед панчлайном). */

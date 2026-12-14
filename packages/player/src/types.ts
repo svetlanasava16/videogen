@@ -75,7 +75,8 @@ export type PerfLine = {
   id: string; character: string; text: string; emotion: Emotion; scene: number;
   from: number; to: number; words: PerfWord[];
   offscreen?: boolean; punch: boolean;
-  audio?: { file: string; from: number; rate: number };
+  /** gain — множитель громкости реплики (выравнивание, lines[].audio.gainDb; может быть больше 1). */
+  audio?: { file: string; from: number; rate: number; gain?: number };
 };
 export type PerfCue = { file: string; from: number; dur: number };
 

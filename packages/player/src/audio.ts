@@ -28,7 +28,7 @@ export type AudioCue = {
 export function audioPlan(perf: Performance): AudioCue[] {
   const f = (s: number) => frameOf(s, perf.fps);
   return [
-    ...perf.captions.filter((l) => l.audio).map((l): AudioCue => ({ kind: "voice", key: `v-${l.id}`, file: l.audio!.file, from: f(l.audio!.from), gain: VOLUME.voice, rate: l.audio!.rate })),
+    ...perf.captions.filter((l) => l.audio).map((l): AudioCue => ({ kind: "voice", key: `v-${l.id}`, file: l.audio!.file, from: f(l.audio!.from), gain: VOLUME.voice * (l.audio!.gain ?? 1), rate: l.audio!.rate })),
     ...perf.audio.outro.map((o): AudioCue => ({ kind: "outro", key: `o-${o.character}`, file: o.file, from: f(o.from), frames: f(o.dur), gain: VOLUME.voice })),
     ...perf.audio.sfx.map((c, i): AudioCue => ({ kind: "sfx", key: `sfx-${i}`, file: c.file, from: f(c.from), frames: f(c.dur), gain: VOLUME.sfx })),
     ...perf.audio.laughs.map((c, i): AudioCue => ({ kind: "laugh", key: `${i}`, file: c.file, from: f(c.from), frames: f(c.dur), gain: VOLUME.laugh, fadeOut: LAUGH_FADE })),
