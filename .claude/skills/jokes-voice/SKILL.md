@@ -49,6 +49,17 @@ pnpm voice check                             # stale lines (text changed after v
 - Test voice-over from the free account (`ELEVENLABS_PLAN=free`, provider `elevenlabs-free`) is re-voiced automatically when the key is paid (`ELEVENLABS_PLAN=paid`).
 - Step-by-step guide for the second computer (Russian): `docs/VOICE-HANDOFF.md`.
 
+## Local voice: VoiceStudio (free drafts, voice QC) — docs/VOICESTUDIO.md
+The user installs the VoiceStudio app (downloads — ask first). It serves an ElevenLabs-compatible API at `http://127.0.0.1:3900/elevenlabs` (`content/voicestudio.json`, override `VOICESTUDIO_URL` for a GPU server).
+```bash
+pnpm voice vs-voices --provider voicestudio
+pnpm voice assign <puppet> ru <voice_id> --provider voicestudio
+pnpm voice run --compilation <id> --provider voicestudio [--yes]   # draft voice, no credits
+pnpm voice verify --compilation <id> | <episodeId…> [--max-wer 0.2] # local ASR vs line text, any provider → out/voice-verify/
+```
+- Default OmniVoice weights are CC-BY-NC → `publishable: false` → lines tagged `voicestudio-test` (in `TEST_VOICES`: never planned, posted or pushed; re-voiced automatically by a publishable run). Only set `publishable: true` for an Apache/MIT engine (Qwen3-TTS, CosyVoice3, VoxCPM2) after the user listens and agrees; then update the rights line in `content/disclosure.json`.
+- Run `voice verify` after every paid batch: it catches skipped/garbled words before rendering.
+
 ## Hand-off
 ```bash
 pnpm voice check

@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { and, asc, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
-import { Episode, NARRATOR, pick, type Locale } from "@jf/core";
+import { Episode, NARRATOR, TEST_VOICES, pick, type Locale } from "@jf/core";
 import { connect, schema as T, type Db } from "@jf/db";
 import { AUDIENCE, LIMITS, caption, compilationCaption, disclosure, settings, type Kind, type Platform } from "./publish/captions.js";
 import { loadCompilations } from "./compile.js";
@@ -74,7 +74,7 @@ async function plan(db: Db) {
   const silentOk = flag("allow-silent");
   const rendered = new Set(
     (await db.select({ e: T.renders.episodeId, v: T.renders.voice }).from(T.renders))
-      .filter((r) => silentOk || !["none", "fake", "elevenlabs-free"].includes(r.v ?? "none"))
+      .filter((r) => silentOk || !TEST_VOICES.includes(r.v ?? "none"))
       .map((r) => r.e),
   );
   const rows = await db
@@ -126,7 +126,7 @@ async function planCompilations(db: Db, acc: typeof T.accounts.$inferSelect, tim
   const posted = new Set((await db.select({ c: T.posts.compilationId }).from(T.posts).where(eq(T.posts.accountId, acc.id))).map((r) => r.c));
   const taken = new Set((await db.select({ t: T.posts.scheduledAt }).from(T.posts).where(eq(T.posts.accountId, acc.id))).map((r) => r.t.getTime()));
   const renders = (await db.select().from(T.renders).where(isNotNull(T.renders.compilationId)))
-    .filter((r) => silentOk || !["none", "fake", "elevenlabs-free"].includes(r.voice ?? "none"));
+    .filter((r) => silentOk || !TEST_VOICES.includes(r.voice ?? "none"));
   const specs = loadCompilations().filter((c) => c.locale === acc.locale && !posted.has(c.id) && renders.some((r) => r.compilationId === c.id));
   const free = times.filter((t) => !taken.has(t.getTime()));
   const titles = new Map((await db.select({ id: T.episodes.id, title: T.episodes.title }).from(T.episodes)).map((r) => [r.id, r.title]));

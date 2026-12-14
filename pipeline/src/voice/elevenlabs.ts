@@ -10,9 +10,18 @@ import { ROOT } from "../util.js";
 
 if (existsSync(join(ROOT, ".env"))) process.loadEnvFile(join(ROOT, ".env"));
 
-const API = "https://api.elevenlabs.io/v1";
+let API = "https://api.elevenlabs.io/v1";
+/** Локальный сервер с API ElevenLabs (VoiceStudio): ключ не нужен (OMNIVOICE_API_KEY — только если сервер его требует). */
+let local = false;
+
+/** Переключить клиента на ElevenLabs-совместимый сервер (VoiceStudio: http://127.0.0.1:3900/elevenlabs). */
+export function useServer(base: string) {
+  API = `${base.replace(/\/+$/, "")}/v1`;
+  local = true;
+}
 
 function key() {
+  if (local) return process.env.OMNIVOICE_API_KEY ?? "";
   const k = process.env.ELEVENLABS_API_KEY;
   if (!k) throw new Error("нет ELEVENLABS_API_KEY: добавьте его в корневой .env (см. .claude/skills/jokes-voice)");
   return k;
@@ -21,11 +30,11 @@ function key() {
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     method,
-    headers: { "xi-api-key": key(), ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: { ...(key() ? { "xi-api-key": key() } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await res.text();
-  if (!res.ok) throw new Error(`ElevenLabs ${method} ${path.split("?")[0]}: HTTP ${res.status} ${text.slice(0, 300)}`);
+  if (!res.ok) throw new Error(`${local ? "VoiceStudio" : "ElevenLabs"} ${method} ${path.split("?")[0]}: HTTP ${res.status} ${text.slice(0, 300)}`);
   return JSON.parse(text) as T;
 }
 
@@ -90,7 +99,7 @@ export async function tts(opts: {
       : { stability: st.stability, similarity_boost: 0.75, style: st.style, use_speaker_boost: true, speed: 1 },
     seed: opts.seed,
   };
-  if (!opts.model.startsWith("eleven_multilingual_v2")) body.language_code = opts.locale;
+  if (local || !opts.model.startsWith("eleven_multilingual_v2")) body.language_code = opts.locale;
   if (!v3) {
     if (opts.previousText) body.previous_text = opts.previousText;
     if (opts.nextText) body.next_text = opts.nextText;
@@ -99,7 +108,7 @@ export async function tts(opts: {
     "POST", `/text-to-speech/${opts.voiceId}/with-timestamps?output_format=mp3_44100_128`, body,
   );
   const al = r.alignment ?? r.normalized_alignment;
-  if (!al && !opts.raw) throw new Error("ElevenLabs вернул ответ без таймингов (alignment)");
+  if (!al && !opts.raw) throw new Error("TTS вернул ответ без таймингов (alignment)");
   return { audio: Buffer.from(r.audio_base64, "base64"), words: al ? wordsFromAlignment(al) : [] };
 }
 
@@ -144,4 +153,21 @@ export async function probe(opts: { ttsVoiceId?: string } = {}) {
 export async function quota() {
   const s = await call<{ character_count: number; character_limit: number; tier: string }>("GET", "/user/subscription");
   return { used: s.character_count, limit: s.character_limit, tier: s.tier };
+}
+
+/** Голоса сервера (для VoiceStudio — свои профили + default). */
+export async function myVoices() {
+  return (await call<{ voices: { voice_id: string; name: string; category?: string; labels?: Record<string, string> }[] }>("GET", "/voices")).voices;
+}
+
+/** Распознавание речи (POST /v1/speech-to-text): слова записи. Для проверки озвучки против текста реплики. */
+export async function stt(file: Buffer, filename: string, opts: { locale?: Locale; model?: string } = {}) {
+  const form = new FormData();
+  form.set("file", new Blob([new Uint8Array(file)]), filename);
+  form.set("model_id", opts.model ?? "scribe_v1");
+  if (opts.locale) form.set("language_code", opts.locale);
+  const res = await fetch(`${API}/speech-to-text`, { method: "POST", headers: key() ? { "xi-api-key": key() } : {}, body: form });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${local ? "VoiceStudio" : "ElevenLabs"} speech-to-text: HTTP ${res.status} ${text.slice(0, 300)}`);
+  return JSON.parse(text) as { text: string; language_code?: string; words?: { text: string; type?: string; start?: number; end?: number }[] };
 }

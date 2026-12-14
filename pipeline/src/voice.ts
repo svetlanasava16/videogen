@@ -7,6 +7,9 @@
  *   pnpm voice run <episodeId…> | --locale ru --top 30 [--yes] [--provider fake] [--no-laughs]
  *     (кроме реплик озвучивает смех каждой куклы в конце — content/voices.json → laughModel, по умолчанию eleven_v3)
  *   pnpm voice check                                        — устаревшая озвучка (текст поменялся), пропавшие файлы
+ *   pnpm voice verify <episodeId…> | --compilation <id> | --locale ru --top 30 [--max-wer 0.2]
+ *                                                           — распознать озвученные реплики (VoiceStudio, локально) и сравнить с текстом
+ *   VoiceStudio (локальный TTS, docs/VOICESTUDIO.md): --provider voicestudio у run/preview/assign; pnpm voice vs-voices — профили
  *   pnpm voice doctor [--compilation <ids>] [--tts]         — проверка ключа: тариф, остаток, права, модели, кому нужен голос
  *   --paid (у любой команды)                                — платный аккаунт: ELEVENLABS_API_KEY_PAID из .env вместо бесплатного ключа
  *   pnpm voice casting                                      — docs/CASTING.md: кандидаты из content/casting.json со ссылками для прослушивания
@@ -17,7 +20,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { NARRATOR, VoiceConfig, estimateWords, textHash, type Emotion, type Locale, type WordTiming } from "@jf/core";
+import { NARRATOR, TEST_VOICES, VoiceConfig, VoiceStudioConfig, estimateWords, textHash, type Emotion, type Locale, type WordTiming } from "@jf/core";
 import { duration, tool } from "./audio.js";
 import { DATA, ROOT, readJsonl } from "./util.js";
 import * as EL from "./voice/elevenlabs.js";
@@ -52,11 +55,31 @@ const readRaw = (p: string): Raw => JSON.parse(readFileSync(p, "utf8"));
 const writeRaw = (p: string, v: Raw) => writeFileSync(p, JSON.stringify(v, null, 2) + "\n");
 
 const voiceConfig = () => VoiceConfig.parse(readRaw(VOICES));
+
+// ---------- провайдер ----------
+type ProviderId = "elevenlabs" | "voicestudio" | "fake";
+const VS_FILE = join(ROOT, "content", "voicestudio.json");
+const vsConfig = () => {
+  const c = VoiceStudioConfig.parse(existsSync(VS_FILE) ? readRaw(VS_FILE) : {});
+  // VOICESTUDIO_URL — бэкенд на другом компьютере (GPU-сервер): http://<host>:3900/elevenlabs
+  return process.env.VOICESTUDIO_URL ? { ...c, baseUrl: process.env.VOICESTUDIO_URL } : c;
+};
+const PROVIDER = (arg("provider") ?? "elevenlabs") as ProviderId;
+if (!["elevenlabs", "voicestudio", "fake"].includes(PROVIDER)) throw new Error(`--provider: elevenlabs | voicestudio | fake`);
+if (PROVIDER === "voicestudio") EL.useServer(vsConfig().baseUrl);
+/** Метка озвучки этого запуска (lines[].audio.provider): тестовые метки (TEST_VOICES) в публикации не попадают. */
+const RUN_TAG =
+  PROVIDER === "fake" ? "fake"
+  : PROVIDER === "voicestudio" ? (vsConfig().publishable ? "voicestudio" : "voicestudio-test")
+  : process.env.ELEVENLABS_PLAN === "free" ? "elevenlabs-free" : "elevenlabs";
+/** Тестовую озвучку переозвучиваем, когда запуск даёт публикуемую. */
+const upgrades = (provider?: string) => !TEST_VOICES.includes(RUN_TAG) && TEST_VOICES.includes(provider ?? "none");
 const characters = () =>
   Object.fromEntries(readdirSync(CHARS).filter((f) => f.endsWith(".json")).map((f) => [f.replace(/\.json$/, ""), readRaw(join(CHARS, f))]));
 
 /** voiceId говорящего на языке; undefined — голос не назначен. */
 function voiceOf(who: string, locale: Locale, chars = characters(), cfg = voiceConfig()) {
+  if (PROVIDER === "voicestudio") return vsConfig().voices[locale]?.[who] ?? "default";
   // бесплатный план: сначала стандартные голоса из content/voices-test.json (голоса кастинга живут на платном аккаунте)
   if (process.env.ELEVENLABS_PLAN === "free") {
     const test = join(dirname(VOICES), "voices-test.json");
@@ -99,16 +122,15 @@ function staleLaughs(ep: Raw, voiceOfChar: (c: string) => string | undefined) {
   const have = new Map(((ep.outroLaughs ?? []) as Raw[]).map((x) => [x.character, x]));
   return laughers(ep).filter((c) => {
     const x = have.get(c);
-    const free = process.env.ELEVENLABS_PLAN === "free";
-    return !x || !existsSync(join(PUBLIC, x.file)) || (!free && voiceOfChar(c) && x.voiceId !== voiceOfChar(c)) || (!free && x.provider === "elevenlabs-free");
+    const free = TEST_VOICES.includes(RUN_TAG);
+    return !x || !existsSync(join(PUBLIC, x.file)) || (!free && voiceOfChar(c) && x.voiceId !== voiceOfChar(c)) || upgrades(x.provider);
   });
 }
 
 /** Реплики эпизода, которым нужна (пере)озвучка. */
 function stale(ep: Raw) {
-  // тестовая озвучка бесплатного аккаунта (elevenlabs-free) на платном ключе переозвучивается настоящими голосами
-  const paid = process.env.ELEVENLABS_PLAN !== "free";
-  return (ep.lines as Raw[]).filter((l) => !l.audio || l.audio.textHash !== textHash(l.text) || !existsSync(join(PUBLIC, l.audio.file)) || (paid && l.audio.provider === "elevenlabs-free"));
+  // тестовая озвучка (elevenlabs-free, voicestudio-test) при публикуемом запуске переозвучивается настоящими голосами
+  return (ep.lines as Raw[]).filter((l) => !l.audio || l.audio.textHash !== textHash(l.text) || !existsSync(join(PUBLIC, l.audio.file)) || upgrades(l.audio.provider));
 }
 
 // ---------- команды ----------
@@ -143,7 +165,14 @@ async function search() {
 
 async function assign() {
   const [who, locale, voiceId] = positional() as [string, Locale, string];
-  if (!who || !LOCALES.includes(locale) || !voiceId) throw new Error("usage: voice assign <кукла|narrator> <ru|en|de> <voiceId> [--owner <public_owner_id>]");
+  if (!who || !LOCALES.includes(locale) || !voiceId) throw new Error("usage: voice assign <кукла|narrator> <ru|en|de> <voiceId> [--owner <public_owner_id>] [--provider voicestudio]");
+  if (PROVIDER === "voicestudio") {
+    const vs = existsSync(VS_FILE) ? readRaw(VS_FILE) : {};
+    vs.voices = vs.voices ?? {};
+    vs.voices[locale] = { ...(vs.voices[locale] ?? {}), [who]: voiceId };
+    writeRaw(VS_FILE, vs);
+    return console.log(`VoiceStudio: ${who} ${locale} → ${voiceId} (content/voicestudio.json)`);
+  }
   const id = arg("owner") ? await EL.addSharedVoice(arg("owner")!, voiceId, `ANEK ${who} ${locale}`) : voiceId;
   if (who === NARRATOR) {
     const cfg = readRaw(VOICES);
@@ -174,10 +203,10 @@ async function preview() {
     }
   }
   text ??= locale === "ru" ? "Заходит как-то мужик в бар…" : locale === "en" ? "So a guy walks into a bar…" : "Kommt ein Mann in eine Kneipe…";
-  const r = await EL.tts({ voiceId, text: text!, model: voiceConfig().model, emotion: "neutral", locale });
+  const r = await EL.tts({ voiceId, text: text!, model: PROVIDER === "voicestudio" ? vsConfig().model : voiceConfig().model, emotion: "neutral", locale });
   const dir = join(ROOT, "out", "voice-preview");
   mkdirSync(dir, { recursive: true });
-  const file = join(dir, `${who}.${locale}.mp3`);
+  const file = join(dir, `${who}.${locale}${PROVIDER === "voicestudio" ? ".vs" : ""}.mp3`);
   writeFileSync(file, r.audio);
   console.log(`${file.replace(ROOT + "/", "")}  «${text}»`);
 }
@@ -191,8 +220,9 @@ function fakeTts(text: string, out: string): WordTiming[] {
 }
 
 async function run() {
-  const provider = arg("provider", "elevenlabs") as "elevenlabs" | "fake";
-  const cfg = voiceConfig();
+  const provider = PROVIDER;
+  const vs = vsConfig();
+  const cfg = provider === "voicestudio" ? { ...voiceConfig(), model: vs.model, laughModel: vs.model } : voiceConfig();
   const chars = characters();
   let files = positional().map((id) => `${id}.json`);
   // --compilation <id>[,<id>…]: все эпизоды сборников (content/compilations/<id>.json)
@@ -222,6 +252,8 @@ async function run() {
     for (const s of speakers) {
       const v = provider === "fake" ? `fake-${s}` : voiceOf(s, ep.locale, chars, cfg);
       if (!v) problems.push(`${ep.id}: нет голоса для ${s} (${ep.locale}) — pnpm voice cast`);
+      // VoiceStudio-черновик: всем без своего профиля — голос default (для проверки темпа это нормально)
+      else if (provider === "voicestudio" && !vs.publishable) ids.set(s, v);
       else if ([...ids.values()].includes(v)) problems.push(`${ep.id}: у ${s} и ${[...ids].find(([, x]) => x === v)![0]} один и тот же голос`);
       else ids.set(s, v);
     }
@@ -248,9 +280,10 @@ async function run() {
     }
   }
   if (!flag("yes")) return console.log("это смета; для озвучки добавьте --yes");
-  // бесплатный план ElevenLabs: без коммерческой лицензии — такая озвучка только для тестов, к публикации не допускается
-  const tag = provider === "elevenlabs" && process.env.ELEVENLABS_PLAN === "free" ? "elevenlabs-free" : provider;
+  // бесплатный ElevenLabs и VoiceStudio на некоммерческих весах — только для тестов, к публикации не допускаются
+  const tag = RUN_TAG;
   if (tag === "elevenlabs-free") console.log("ELEVENLABS_PLAN=free: озвучка помечается как тестовая (elevenlabs-free) и не попадёт в публикации");
+  if (tag === "voicestudio-test") console.log("VoiceStudio (publishable: false): озвучка помечается как тестовая (voicestudio-test) и не попадёт в публикации");
 
   for (const p of plan) {
     const dir = join(PUBLIC, "audio", "voice", p.ep.id);
@@ -281,7 +314,11 @@ async function run() {
       const rel = `audio/voice/${p.ep.id}/laugh-${c}.mp3`;
       const out = join(PUBLIC, rel);
       if (provider === "fake") fakeTts("ha ha ha ha", out);
-      else writeFileSync(out, (await EL.tts({ voiceId: p.ids.get(c)!, text: LAUGH_TEXT[p.ep.locale as Locale], model: cfg.laughModel, emotion: "happy", locale: p.ep.locale, raw: true })).audio);
+      else {
+        // аудио-теги понимает только ElevenLabs v3; локальные движки прочли бы «[laughs heartily]» вслух
+        const text = provider === "voicestudio" ? LAUGH_TEXT[p.ep.locale as Locale].replace(/^\[[^\]]*\]\s*/, "") : LAUGH_TEXT[p.ep.locale as Locale];
+        writeFileSync(out, (await EL.tts({ voiceId: p.ids.get(c)!, text, model: cfg.laughModel, emotion: "happy", locale: p.ep.locale, raw: true })).audio);
+      }
       laughs.set(c, { character: c, file: rel, durationSec: Math.round(duration(out) * 1000) / 1000, provider: tag, voiceId: p.ids.get(c) });
     }
     p.ep.outroLaughs = [...laughs.values()];
@@ -428,6 +465,69 @@ async function doctor() {
   process.exitCode = bad ? 1 : 0;
 }
 
+/** Нормализация для сравнения текста реплики с распознанным: регистр, ё, пунктуация, аудио-теги. */
+export function normWords(s: string) {
+  return s.toLowerCase().replace(/\[[^\]]*\]/g, " ").replace(/ё/g, "е").replace(/[^\p{L}\p{N}\s-]/gu, " ").replace(/(^|\s)-+|-+(\s|$)/g, " ").split(/\s+/).filter(Boolean);
+}
+
+/** Доля ошибок по словам (WER): расстояние Левенштейна по словам / число слов эталона. */
+export function wer(ref: string[], hyp: string[]) {
+  if (!ref.length) return hyp.length ? 1 : 0;
+  let prev = Array.from({ length: hyp.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= ref.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= hyp.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ref[i - 1] === hyp[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[hyp.length] / ref.length;
+}
+
+/** Озвученные реплики → распознавание (локальный VoiceStudio) → сравнение с текстом. Ловит пропуски, оговорки, «съеденные» слова. */
+async function verify() {
+  const vs = vsConfig();
+  EL.useServer(vs.baseUrl);
+  let ids = positional();
+  const comps = arg("compilation");
+  if (comps) for (const c of comps.split(",")) ids.push(...(readRaw(join(ROOT, "content", "compilations", `${c}.json`)).episodes as string[]));
+  if (!ids.length) {
+    const locale = arg("locale") as Locale;
+    if (!locale) throw new Error("укажите эпизоды, --compilation <id> или --locale ru --top N");
+    const pop = popularity();
+    ids = episodeFiles().map((f) => readRaw(join(EPISODES, f))).filter((ep) => ep.locale === locale && (ep.lines as Raw[]).every((l) => l.audio))
+      .sort((a, b) => (pop.get(b.jokeId) ?? 0) - (pop.get(a.jokeId) ?? 0)).slice(0, Number(arg("top", "10"))).map((ep) => ep.id);
+  }
+  const max = Number(arg("max-wer", "0.2"));
+  const report: Raw[] = [];
+  let n = 0, bad = 0;
+  for (const id of [...new Set(ids)]) {
+    const ep = readRaw(join(EPISODES, `${id}.json`));
+    for (const l of ep.lines as Raw[]) {
+      if (!l.audio || !existsSync(join(PUBLIC, l.audio.file))) continue;
+      const r = await EL.stt(readFileSync(join(PUBLIC, l.audio.file)), `${l.id}.mp3`, { locale: ep.locale, model: vs.sttModel });
+      const w = wer(normWords(l.text), normWords(r.text));
+      n++;
+      report.push({ episode: id, line: l.id, character: l.character, provider: l.audio.provider, wer: Math.round(w * 100) / 100, text: l.text, heard: r.text });
+      if (w > max) {
+        bad++;
+        console.log(`✗ ${id} ${l.id} (${l.character}) WER ${w.toFixed(2)}\n    текст:   ${l.text}\n    слышно:  ${r.text}`);
+      }
+    }
+  }
+  const dir = join(ROOT, "out", "voice-verify");
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`);
+  writeFileSync(file, JSON.stringify(report, null, 2) + "\n");
+  console.log(`\nпроверено реплик: ${n}, подозрительных (WER > ${max}): ${bad} → ${file.replace(ROOT + "/", "")}`);
+  console.log("Переозвучить реплику: удалить её lines[].audio в content/episodes/<id>.json и pnpm voice run <id> --yes");
+  if (bad) process.exitCode = 1;
+}
+
+/** Профили голосов в VoiceStudio (их id — для pnpm voice assign … --provider voicestudio). */
+async function vsVoices() {
+  EL.useServer(vsConfig().baseUrl);
+  for (const v of await EL.myVoices()) console.log(`${v.voice_id.padEnd(28)} ${v.category ?? ""}\t${v.name}`);
+}
+
 function check() {
   let voiced = 0;
   const bad: string[] = [];
@@ -447,9 +547,9 @@ function check() {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const cmd = process.argv[2];
-  const cmds: Record<string, () => unknown> = { cast, search, assign, preview, run, check, casting, "apply-casting": applyCasting, doctor };
+  const cmds: Record<string, () => unknown> = { cast, search, assign, preview, run, check, verify, "vs-voices": vsVoices, casting, "apply-casting": applyCasting, doctor };
   if (!cmds[cmd]) {
-    console.error("usage: voice cast|search|assign|preview|run|check|doctor (см. шапку pipeline/src/voice.ts)");
+    console.error("usage: voice cast|search|assign|preview|run|check|verify|vs-voices|doctor (см. шапку pipeline/src/voice.ts)");
     process.exitCode = 1;
   } else await cmds[cmd]();
 }

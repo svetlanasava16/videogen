@@ -12,6 +12,7 @@ import { execSync } from "node:child_process";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { and, desc, eq, inArray, notInArray } from "drizzle-orm";
+import { TEST_VOICES } from "@jf/core";
 import { connect, schema as T } from "@jf/db";
 import { disclosure } from "./publish/captions.js";
 import { ROOT } from "./util.js";
@@ -37,7 +38,7 @@ const readBody = (req: IncomingMessage) =>
 /** Последний рендер эпизода с настоящей озвучкой (или любой, если озвученных нет). */
 async function renderFor(episodeId: string) {
   const rows = await db.select().from(T.renders).where(eq(T.renders.episodeId, episodeId)).orderBy(desc(T.renders.createdAt));
-  return rows.find((r) => r.voice && !["none", "fake", "elevenlabs-free"].includes(r.voice)) ?? rows[0];
+  return rows.find((r) => r.voice && !TEST_VOICES.includes(r.voice)) ?? rows[0];
 }
 
 async function posts(account: string) {

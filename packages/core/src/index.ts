@@ -536,6 +536,25 @@ export const VoiceConfig = z.object({
 });
 export type VoiceConfig = z.infer<typeof VoiceConfig>;
 
+/** Озвучка, которую нельзя публиковать: немая, тон-заглушка, бесплатный ElevenLabs (нет коммерческой лицензии),
+ *  локальный VoiceStudio на модели без коммерческой лицензии (content/voicestudio.json → publishable: false). */
+export const TEST_VOICES = ["none", "fake", "elevenlabs-free", "voicestudio-test"];
+
+/** Локальная озвучка VoiceStudio (ElevenLabs-совместимый API на этом компьютере). */
+export const VoiceStudioConfig = z.object({
+  baseUrl: z.string().default("http://127.0.0.1:3900/elevenlabs"),
+  /** eleven_* — движок, выбранный в приложении; иначе id движка VoiceStudio (voxcpm2, cosyvoice…). */
+  model: z.string().default("eleven_multilingual_v2"),
+  /** true — только если веса выбранного движка с коммерческой лицензией (Apache-2.0/MIT); OmniVoice по умолчанию — CC-BY-NC. */
+  publishable: z.boolean().default(false),
+  license: z.string().default(""),
+  /** Модель распознавания для pnpm voice verify (у VoiceStudio — активный движок ASR, id игнорируется). */
+  sttModel: z.string().default("scribe_v1"),
+  /** locale → кукла|narrator → voice_id профиля VoiceStudio; кому не назначен — "default". */
+  voices: z.record(Locale, z.record(z.string(), z.string())).default({}),
+});
+export type VoiceStudioConfig = z.infer<typeof VoiceStudioConfig>;
+
 /** Грубая оценка таймингов по числу символов (пока нет реальной озвучки). */
 export function estimateWords(text: string, charsPerSec = 14): WordTiming[] {
   const parts = text.split(/\s+/).filter(Boolean);
