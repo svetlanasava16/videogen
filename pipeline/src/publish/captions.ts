@@ -1,5 +1,5 @@
 /**
- * Подписи и настройки площадок. Маркировка — content/disclosure.json, всегда в конце подписи.
+ * Подписи и настройки площадок. Маркировка: content/disclosure.json, всегда в конце подписи.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,22 +25,39 @@ export type Kind = "video" | "story" | "text" | "compilation";
 
 /** Лимиты длины подписи. */
 export const LIMITS: Record<Platform, number> = { youtube: 5000, tiktok: 2200, instagram: 2200, threads: 500, x: 280, vk: 4000 };
+/** Сколько хэштегов брать (первые N из disclosure.hashtags; #ИИ стоит в первой пятёрке). Instagram с конца 2025 допускает 5. */
+export const TAGS: Record<Platform, number> = { youtube: 15, tiktok: 8, instagram: 5, threads: 1, x: 2, vk: 10 };
+const tagsFor = (locale: Locale, platform: Platform) => disclosure().hashtags[locale].slice(0, TAGS[platform]).join(" ");
 
 /** Анекдот как связный текст: реплики персонажей — через тире, рассказчик — обычным абзацем. */
 export function jokeText(ep: Episode) {
   return orderedLines(ep).map((l) => (l.character === NARRATOR ? l.text : `— ${l.text}`)).join("\n");
 }
 
-/** Подпись поста. originalText — исходный текст анекдота (для текстовых постов на языке оригинала). */
+/**
+ * Мат в подписях смягчаем заменой одной буквы на «*» (сам анекдот дословный, слова не меняем).
+ * Только корни мата и только с начала слова или после приставки, чтобы не задеть «небу», «требуют» и т. п.
+ */
+const MAT = /(^|[^а-яё])((?:подъ|отъ|объ|разъ|въ|съ|за|у|вы|на|от|по|до|раз|рас|под|при|об|о|недо|пере)?)(ху[йяеёию]|пизд|бля|еб|ёб|муд[ао]к|мудо|пидор|залуп)/giu;
+export function softenMat(text: string) {
+  return text.replace(MAT, (_m, pre: string, prefix: string, root: string) => `${pre}${prefix}${root[0]}*${root.slice(2)}`);
+}
+
+/** Подпись без длинных тире: «—» и «–» → «-» (тире в диалогах тоже). */
+export const plain = (s: string) => s.replace(/[—–]/g, "-");
+
+/** Финальная обработка любой подписи: без длинных тире, мат смягчён. */
+export const finish = (s: string) => plain(softenMat(s)).replace(/\n{3,}/g, "\n\n").trim();
+
+/** Подпись поста. originalText — исходный текст анекдота на языке оригинала: идёт в подпись дословно. */
 export function caption(ep: Episode, platform: Platform, kind: Kind, opts: { translated: boolean; originalText?: string }) {
   const d = disclosure();
-  const tags = d.hashtags[ep.locale].join(" ");
+  const tags = tagsFor(ep.locale, platform);
   const note = [kind === "text" ? d.text[ep.locale] : d.video[ep.locale], opts.translated ? d.translated[ep.locale] : ""].filter(Boolean).join(" ");
-  if (kind === "text") {
-    const body = opts.originalText && !opts.translated ? opts.originalText.trim() : jokeText(ep);
-    return `${body}\n\n${note}\n${d.rights[ep.locale]}`;
-  }
-  return `${ep.title}\n\n${tags}\n\n${note}\n\n${d.rights[ep.locale]}`;
+  const body = opts.originalText && !opts.translated ? opts.originalText.trim() : jokeText(ep);
+  if (kind === "text") return finish(`${body}\n\n${note}`);
+  const full = finish(`${ep.title}\n\n${body}\n\n${tags}\n\n${note}`);
+  return full.length <= LIMITS[platform] ? full : finish(`${ep.title}\n\n${tags}\n\n${note}`);
 }
 
 /** provider settings для Postiz (поля сверены с DTO Postiz). Флаги ИИ включены везде, где площадка их принимает. */
@@ -77,10 +94,16 @@ export const AUDIENCE: Record<Locale, { from: number; to: number; utcOffset: num
   de: { from: 8, to: 22, utcOffset: 1 }, // Берлин
 };
 
-/** Подпись сборника: заголовок, список анекдотов, хэштеги, маркировка, права. */
-export function compilationCaption(title: string, titles: string[], locale: Locale, translated: boolean) {
+/**
+ * Подпись сборника: без заголовка сборника. Нумерованные анекдоты с текстом (дословно, если оригинал на том же языке),
+ * хэштеги, маркировка. Если с текстами не влезает в лимит, остаётся список названий.
+ */
+export function compilationCaption(items: { title: string; text?: string }[], locale: Locale, translated: boolean, platform: Platform = "instagram") {
   const d = disclosure();
-  const list = titles.map((t, i) => `${i + 1}. ${t}`).join("\n");
-  const note = [d.video[locale], translated ? d.translated[locale] : ""].filter(Boolean).join(" ");
-  return `${title}\n\n${list}\n\n${d.hashtags[locale].join(" ")}\n\n${note}\n\n${d.rights[locale]}`;
+  const limit = LIMITS[platform];
+  const tail = `${tagsFor(locale, platform)}\n\n${[d.video[locale], translated ? d.translated[locale] : ""].filter(Boolean).join(" ")}`;
+  const withTexts = items.map((it, i) => `${i + 1}. ${it.title}${it.text ? `\n${it.text.trim()}` : ""}`).join("\n\n");
+  const full = finish(`${withTexts}\n\n${tail}`);
+  if (full.length <= limit) return full;
+  return finish(`${items.map((it, i) => `${i + 1}. ${it.title}`).join("\n")}\n\n${tail}`);
 }

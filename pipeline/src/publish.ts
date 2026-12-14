@@ -130,11 +130,14 @@ async function planCompilations(db: Db, acc: typeof T.accounts.$inferSelect, tim
   const only = arg("only")?.split(",");
   const specs = loadCompilations().filter((c) => c.locale === acc.locale && !posted.has(c.id) && renders.some((r) => r.compilationId === c.id) && (!only || only.includes(c.id)));
   const free = times.filter((t) => !taken.has(t.getTime()));
-  const titles = new Map((await db.select({ id: T.episodes.id, title: T.episodes.title }).from(T.episodes)).map((r) => [r.id, r.title]));
+  const eps = new Map(
+    (await db.select({ id: T.episodes.id, title: T.episodes.title, text: T.jokes.text, jl: T.jokes.locale }).from(T.episodes).innerJoin(T.jokes, eq(T.jokes.id, T.episodes.jokeId)))
+      .map((r) => [r.id, { title: r.title, text: r.jl === acc.locale ? r.text : undefined }]),
+  );
   const rowsOut = specs.slice(0, free.length).map((c, i) => ({
     accountId: acc.id, compilationId: c.id, episodeId: null, kind: "compilation", title: c.title, disclosureVersion: disclosure().version, aiFlag: true,
     state: "planned", scheduledAt: free[i],
-    caption: compilationCaption(c.title, c.episodes.map((e) => titles.get(e) ?? e), acc.locale as Locale, c.episodes.some((e) => !e.startsWith(`${acc.locale}-`))),
+    caption: compilationCaption(c.episodes.map((e) => eps.get(e) ?? { title: e }), acc.locale as Locale, c.episodes.some((e) => !e.startsWith(`${acc.locale}-`)), acc.platform as Platform),
   }));
   for (const r of rowsOut) console.log(`${r.scheduledAt.toISOString()}  ${r.compilationId!.padEnd(24)} ${r.title}`);
   if (!rowsOut.length) console.log("нет отрендеренных сборников: pnpm compile --locale … затем pnpm render --compilation <id>");
