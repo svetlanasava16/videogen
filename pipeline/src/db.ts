@@ -60,6 +60,13 @@ function jokeRows(): Row[] {
       rows.push({ ...r, hash: hashOf(r) });
     }
   }
+  // анекдоты, добавленные вручную (классика, которой нет в источниках): content/jokes/<id>.json, всегда народные
+  for (const f of jsonFiles("content/jokes")) {
+    const j = readJson(join(ROOT, "content/jokes", f)) as any;
+    if (rows.some((r) => r.id === j.id)) continue;
+    const r = { id: j.id, locale: j.lang, kind: j.kind ?? "anekdot", text: j.text, source: j.source ?? "folk", sourceRef: null, popularity: j.popularity ?? 0, score: null, analysis: null, excluded: false };
+    rows.push({ ...r, hash: hashOf(r) });
+  }
   return rows;
 }
 
