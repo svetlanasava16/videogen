@@ -1,7 +1,7 @@
 # Instagram: автопубликация и статистика (без Postiz)
 
 `pnpm ig` публикует Reels и Stories прямо через официальный Instagram Graph API, ставит метку «AI info» и собирает статистику в нашу базу (`post_metrics`, `account_metrics`).
-- Домен, туннель и Postiz не нужны: видео загружается с диска Мака.
+- Домен и Postiz не нужны. Короткие ролики (до 25 с) загружаются с диска Мака напрямую. Длинные идут по временной ссылке через `cloudflared` (`brew install cloudflared`, без аккаунта).
 - Ручной режим через `pnpm board` остаётся запасным.
 
 ## Почему так
@@ -60,14 +60,15 @@ pnpm metrics report     # docs/metrics-report.md: топ, разрезы по я
 
 ## Как это устроено (`pipeline/src/publish/instagram.ts`, `pipeline/src/ig.ts`)
 1. `POST /{ig-user-id}/media`. Параметры: `media_type=REELS` (или `STORIES`), `upload_type=resumable`, `caption`, `share_to_feed=true`, `thumb_offset=1500`, `is_ai_generated=true` — метка «AI info», поле API с июня 2026.
-2. `POST rupload.facebook.com/ig-api-upload/{ver}/{container}` с заголовками `offset: 0` и `file_size` — mp4 целиком с диска.
+2. `POST rupload.facebook.com/ig-api-upload/{ver}/{container}` с заголовками `offset: 0` и `file_size`: mp4 целиком с диска. Только для роликов до 25 с: на более длинных Instagram отвечает `ProcessingFailedError` (проверено 2026-12-14, от кодека и размера не зависит).
+   Длинные ролики: `pipeline/src/publish/tunnel.ts` поднимает локальный сервер (только файлы поста, случайный путь) и Cloudflare Quick Tunnel. Контейнер создаётся с `video_url` (и `cover_url` = наш `<hash>.cover.jpg`), Instagram скачивает файл сам, затем туннель закрывается. Ссылка появляется в DNS за 30–70 с. Готовность проверяется через DNS-over-HTTPS: обычный запрос закэшировал бы «нет такого имени». `--direct` заставляет грузить через rupload.
 3. Опрос `GET /{container}?fields=status_code`, пока не `FINISHED`; затем `POST /{ig-user-id}/media_publish`.
 4. `GET /{media}?fields=permalink`. Ссылка, id медиа и время пишутся в `posts`, `state=published`; при сбое — `state=error` и текст ошибки.
 5. Статистика: `GET /{media}/insights`, метрики `views,reach,likes,comments,shares,saved,total_interactions,ig_reels_avg_watch_time,…`. Если Meta уберёт метрику, запрос повторяется с базовым набором. Подписчики — `followers_count`.
 
 Ограничения:
 - **Лимит.** 100 публикаций через API за 24 часа на аккаунт. Перед загрузкой `push` проверяет `content_publishing_limit`.
-- **Обложка.** `cover_url` принимает только публичную ссылку. Пока её нет, обложка — кадр на 1,5 с; заменить можно в приложении («Изменить обложку»). Когда появится домен, задайте `PUBLIC_MEDIA_BASE_URL` в `.env`, и обложкой станет наш `<hash>.cover.jpg`.
+- **Обложка.** `cover_url` принимает только публичную ссылку: для длинных роликов её даёт туннель (наш `<hash>.cover.jpg`). Для коротких, загруженных напрямую, обложка — кадр на 1,5 с; заменить можно в приложении («Изменить обложку»). Когда появится домен, задайте `PUBLIC_MEDIA_BASE_URL` в `.env`, и обложкой станет наш `<hash>.cover.jpg`.
 - **Версия API.** Graph `v24.0` по умолчанию, меняется через `META_GRAPH_VERSION`.
 - **Чего API не умеет:** музыку из библиотеки Instagram, пробные Reels (trial reels), соавторов (collab), отметки товаров.
 
@@ -82,3 +83,7 @@ pnpm metrics report     # docs/metrics-report.md: топ, разрезы по я
 
   Попросите, например: «разбери metrics-report за неделю». Я прочитаю отчёт и базу и предложу, что менять: время, длину, фон, героев, язык.
 - Плагин `postiz` (скилл `postiz:postiz`) понадобится, когда подключим остальные площадки.
+
+## После публикации
+- Опубликованный mp4 удаляется с диска; запись в `renders` (путь, `content_hash`, `git_sha`) остаётся. Ролик можно отрендерить заново с того же коммита: сценарий и озвучка лежат в git.
+- Instagram хранит ролик сам, но копия по `media_url` пережата: для архива не годится, исходник — код и данные.
