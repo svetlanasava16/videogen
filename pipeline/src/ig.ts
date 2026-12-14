@@ -2,7 +2,7 @@
  * Instagram напрямую через Graph API (без Postiz, домена и туннеля): docs/INSTAGRAM.md.
  *   pnpm ig doctor                         — токен, доступные Instagram-аккаунты, лимит публикаций
  *   pnpm ig accounts [--write]             — аккаунты страниц → igUserId в content/accounts.json (по handle), затем pnpm db sync
- *   pnpm ig push [--account ig-ru] [--limit 3] [--ignore-schedule] [--dry-run]
+ *   pnpm ig push [--account ig-ru] [--limit 3] [--ignore-schedule] [--dry-run] [--keep] [--direct]   (--keep: не удалять mp4 после публикации)
  *                                          — опубликовать запланированные посты (pnpm posts plan), у которых подошло время:
  *                                            загрузка mp4 с диска → обработка → публикация, AI-метка is_ai_generated=true
  *   pnpm ig link [--account ig-ru]         — посты, выложенные вручную (pnpm board), связать с медиа в Instagram по ссылке
@@ -11,7 +11,7 @@
  * Расписание: infra/launchd/com.anek.ig.plist (push каждые 15 мин) — загружать только с согласия пользователя.
  * Публикуются только рендеры с настоящей озвучкой (TEST_VOICES — нет), подпись с маркировкой уже в posts.caption.
  */
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { openTunnel, type Tunnel } from "./publish/tunnel.js";
 import { join } from "node:path";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
@@ -137,6 +137,8 @@ async function push(db: Db) {
         renderId: r.id, error: null, updatedAt: new Date(),
       }).where(eq(T.posts.id, p.id));
       quota.set(acc.id, { ...q, used: q.used + 1 });
+      // опубликованный mp4 больше не нужен: Instagram хранит ролик, а рендер воспроизводим из git (renders.git_sha)
+      if (!flag("keep")) rmSync(file, { force: true });
       console.log(`✓ ${label} → ${m?.permalink ?? mediaId}${m?.is_ai_generated ? " (AI-метка)" : ""}`);
     } catch (e) {
       const msg = (e as Error).message;
@@ -210,7 +212,7 @@ if (process.argv[1]?.endsWith("ig.ts")) {
     else if (cmd === "link") await link(db);
     else if (cmd === "metrics") await pullInstagram(db);
     else {
-      console.error("usage: pnpm ig doctor|accounts [--write]|push [--account ig-ru] [--limit 3] [--ignore-schedule] [--dry-run]|link|metrics");
+      console.error("usage: pnpm ig doctor|accounts [--write]|push [--account ig-ru] [--limit 3] [--ignore-schedule] [--dry-run] [--keep] [--direct]|link|metrics");
       process.exitCode = 1;
     }
   } finally {

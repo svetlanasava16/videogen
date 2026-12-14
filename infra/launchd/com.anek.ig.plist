@@ -17,6 +17,9 @@
     <string>/bin/zsh</string><string>-lc</string>
     <string>cd __REPO__ &amp;&amp; pnpm -s ig push --limit 2</string>
   </array>
+  <!-- launchd не читает профиль оболочки: pnpm (node@22), cloudflared, docker — явным PATH -->
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>/opt/homebrew/opt/node@22/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
   <key>StartInterval</key><integer>900</integer>
   <key>StandardOutPath</key><string>__REPO__/data/backups/ig.log</string>
   <key>StandardErrorPath</key><string>__REPO__/data/backups/ig.log</string>

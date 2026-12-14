@@ -15,6 +15,9 @@
     <string>/bin/zsh</string><string>-lc</string>
     <string>cd __REPO__ &amp;&amp; (pnpm -s posts sync || true) &amp;&amp; pnpm -s metrics pull &amp;&amp; pnpm -s metrics report</string>
   </array>
+  <!-- launchd не читает профиль оболочки: pnpm (node@22), cloudflared, docker — явным PATH -->
+  <key>EnvironmentVariables</key>
+  <dict><key>PATH</key><string>/opt/homebrew/opt/node@22/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
   <key>StartInterval</key><integer>21600</integer>
   <key>StandardOutPath</key><string>__REPO__/data/backups/metrics.log</string>
   <key>StandardErrorPath</key><string>__REPO__/data/backups/metrics.log</string>
