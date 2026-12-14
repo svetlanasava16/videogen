@@ -144,7 +144,7 @@ async function planCompilations(db: Db, acc: typeof T.accounts.$inferSelect, tim
   const rowsOut = specs.slice(0, free.length).map((c, i) => ({
     accountId: acc.id, compilationId: c.id, episodeId: null, kind: "compilation", title: c.title, disclosureVersion: disclosure().version, aiFlag: true,
     state: "planned", scheduledAt: free[i],
-    caption: compilationCaption(c.episodes.map((e) => ({ title: eps.get(e)?.title ?? e, text: textOf(e) })), acc.locale as Locale, c.episodes.some((e) => !e.startsWith(`${acc.locale}-`)), acc.platform as Platform),
+    caption: compilationCaption(c.episodes.map((e) => ({ title: eps.get(e)?.title ?? e, text: textOf(e) })), acc.locale as Locale, c.episodes.some((e) => !e.startsWith(`${acc.locale}-`)), acc.platform as Platform, c.id),
   }));
   for (const r of rowsOut) console.log(`${r.scheduledAt.toISOString()}  ${r.compilationId!.padEnd(24)} ${r.title}`);
   if (!rowsOut.length) console.log("нет отрендеренных сборников: pnpm compile --locale … затем pnpm render --compilation <id>");
@@ -258,7 +258,7 @@ async function recaption(db: Db) {
       const epOf = (id: string) => Episode.parse(JSON.parse(readFileSync(join(ROOT, "content", "episodes", `${id}.json`), "utf8")));
       if (p.compilationId) {
         const c = loadCompilations().find((x) => x.id === p.compilationId);
-        if (c) cap = compilationCaption(c.episodes.map((e) => ({ title: epOf(e).title })), acc.locale as Locale, c.episodes.some((e) => !e.startsWith(`${acc.locale}-`)), acc.platform as Platform);
+        if (c) cap = compilationCaption(c.episodes.map((e) => ({ title: epOf(e).title })), acc.locale as Locale, c.episodes.some((e) => !e.startsWith(`${acc.locale}-`)), acc.platform as Platform, c.id);
       } else if (p.episodeId) {
         const ep = epOf(p.episodeId);
         cap = caption(ep, acc.platform as Platform, p.kind as Kind, { translated: !p.episodeId.startsWith(`${acc.locale}-`) && !p.episodeId.startsWith("custom-") });

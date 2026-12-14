@@ -29,6 +29,17 @@ export const LIMITS: Record<Platform, number> = { youtube: 5000, tiktok: 2200, i
 export const TAGS: Record<Platform, number> = { youtube: 15, tiktok: 8, instagram: 5, threads: 1, x: 2, vk: 10 };
 const tagsFor = (locale: Locale, platform: Platform) => disclosure().hashtags[locale].slice(0, TAGS[platform]).join(" ");
 
+/** Крючок + вопрос к зрителю из content/hooks/<locale>.json (ключ — id эпизода или сборника). Без панчлайна. */
+export function hookFor(id: string, locale: Locale): string | undefined {
+  try {
+    const h = JSON.parse(readFileSync(join(ROOT, "content", "hooks", `${locale}.json`), "utf8"))[id];
+    return Array.isArray(h) ? h.join("\n") : undefined;
+  } catch { return undefined; }
+}
+
+/** Короткая маркировка под видео: голос — ИИ, персонажи вымышлены (+ перевод ИИ). */
+const shortNote = (locale: Locale, translated: boolean) => [disclosure().card[locale] + ".", translated ? disclosure().translated[locale] : ""].filter(Boolean).join(" ");
+
 /** Анекдот как связный текст: реплики персонажей — через тире, рассказчик — обычным абзацем. */
 export function jokeText(ep: Episode) {
   return orderedLines(ep).map((l) => (l.character === NARRATOR ? l.text : `— ${l.text}`)).join("\n");
@@ -56,8 +67,8 @@ export function caption(ep: Episode, platform: Platform, kind: Kind, opts: { tra
   const note = [kind === "text" ? d.text[ep.locale] : d.video[ep.locale], opts.translated ? d.translated[ep.locale] : ""].filter(Boolean).join(" ");
   const body = opts.originalText && !opts.translated ? opts.originalText.trim() : jokeText(ep);
   if (kind === "text") return finish(`${body}\n\n${note}`);
-  // видео: только название, хэштеги и маркировка. Текст анекдота в подпись не идёт — он публикуется отдельно в Threads (kind text)
-  return finish(`${ep.title}\n\n${tags}\n\n${note}`);
+  // видео: крючок + вопрос (content/hooks), хэштеги, короткая маркировка. Текст анекдота — только в Threads (kind text)
+  return finish(`${hookFor(ep.id, ep.locale) ?? ep.title}\n\n${tags}\n\n${shortNote(ep.locale, opts.translated)}`);
 }
 
 /** provider settings для Postiz (поля сверены с DTO Postiz). Флаги ИИ включены везде, где площадка их принимает. */
@@ -98,7 +109,9 @@ export const AUDIENCE: Record<Locale, { from: number; to: number; utcOffset: num
  * Подпись сборника: без заголовка сборника. Нумерованные анекдоты с текстом (дословно, если оригинал на том же языке),
  * хэштеги, маркировка. Если с текстами не влезает в лимит, остаётся список названий.
  */
-export function compilationCaption(items: { title: string; text?: string }[], locale: Locale, translated: boolean, platform: Platform = "instagram") {
+export function compilationCaption(items: { title: string; text?: string }[], locale: Locale, translated: boolean, platform: Platform = "instagram", id?: string) {
+  const hook = id ? hookFor(id, locale) : undefined;
+  if (hook) return finish(`${hook}\n\n${tagsFor(locale, platform)}\n\n${shortNote(locale, translated)}`);
   const d = disclosure();
   const tail = `${tagsFor(locale, platform)}\n\n${[d.video[locale], translated ? d.translated[locale] : ""].filter(Boolean).join(" ")}`;
   // только названия: тексты анекдотов публикуются отдельно в Threads
