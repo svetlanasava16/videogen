@@ -113,8 +113,9 @@ async function push(db: Db) {
       const kind = p.kind === "story" ? "STORIES" : "REELS";
       const cover = join(ROOT, r.path.replace(/\.mp4$/, ".cover.jpg"));
       const reuse = p.igContainerId && (await IG.containerStatus(p.igContainerId).then((s) => s.status_code === "FINISHED", () => false));
-      // прямая загрузка (rupload) обрывается на видео длиннее ~30 с — тогда ссылка через cloudflared (--direct: всегда rupload)
-      const viaUrl = !reuse && !flag("direct") && r.durationSec > DIRECT_MAX_SEC;
+      // прямая загрузка (rupload) обрывается на видео длиннее ~30 с и не передаёт обложку — поэтому при наличии обложки
+      // или длинном видео ссылка через cloudflared (--direct: всегда rupload, без обложки)
+      const viaUrl = !reuse && !flag("direct") && (r.durationSec > DIRECT_MAX_SEC || existsSync(cover));
       if (viaUrl) {
         console.log(`↑ ${label}: ${(r.bytes / 1e6).toFixed(1)} МБ, ${r.durationSec.toFixed(0)} с — по ссылке (cloudflared)…`);
         tunnel = await openTunnel(existsSync(cover) ? [file, cover] : [file]);
