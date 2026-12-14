@@ -70,6 +70,8 @@ git push
 Then the other computer: `git pull && pnpm db sync && pnpm render --voiced --locale ru --top 30` (see **jokes-publish**).
 
 ## Rules
+- **Record the account for every run in `docs/VOICE-LEDGER.md`** (date, paid/free, episodes, characters). Publishing is allowed only for the paid account (`--paid`, tag `elevenlabs`); free-plan voice (`elevenlabs-free`) is test-only. The user treats this as critical.
+- Ask before any run that spends credits; the user plans voicing in weekly batches after the quota resets.
 - Never commit the API key; never voice on the free plan for publication.
 - Do not change line texts while voicing — edit the script (see **jokes-scripts**), re-materialize (existing voice is kept for unchanged lines), then `voice run` again.
 - Disclosure stays honest: every caption says the voice is AI (`content/disclosure.json`).
