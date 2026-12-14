@@ -70,10 +70,12 @@ export async function publishingLimit(igUserId: string) {
 }
 
 /** Контейнер под загрузку с диска. AI-метку (is_ai_generated) ставим всегда: у нас голос ИИ. */
-export async function createContainer(igUserId: string, o: { kind: "REELS" | "STORIES"; caption?: string; coverUrl?: string; thumbOffsetMs?: number; shareToFeed?: boolean }) {
+export async function createContainer(igUserId: string, o: { kind: "REELS" | "STORIES"; caption?: string; coverUrl?: string; thumbOffsetMs?: number; shareToFeed?: boolean; videoUrl?: string }) {
   return (await graph<{ id: string }>("POST", `${igUserId}/media`, {
     media_type: o.kind,
-    upload_type: "resumable",
+    // video_url: Instagram сам скачивает видео по ссылке (длинные Reels); иначе — загрузка файла через rupload
+    video_url: o.videoUrl,
+    upload_type: o.videoUrl ? undefined : "resumable",
     caption: o.kind === "REELS" ? o.caption : undefined,
     share_to_feed: o.kind === "REELS" ? (o.shareToFeed ?? true) : undefined,
     cover_url: o.coverUrl,

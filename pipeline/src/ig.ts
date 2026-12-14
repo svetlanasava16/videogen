@@ -12,6 +12,7 @@
  * Публикуются только рендеры с настоящей озвучкой (TEST_VOICES — нет), подпись с маркировкой уже в posts.caption.
  */
 import { existsSync } from "node:fs";
+import { openTunnel, type Tunnel } from "./publish/tunnel.js";
 import { join } from "node:path";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { TEST_VOICES } from "@jf/core";
@@ -19,6 +20,9 @@ import { connect, schema as T, type Db } from "@jf/db";
 import * as IG from "./publish/instagram.js";
 import { ROOT } from "./util.js";
 import { readFileSync, writeFileSync } from "node:fs";
+
+/** Дольше этого (с) прямая загрузка rupload обрывается (ProcessingFailedError) — публикуем по ссылке. */
+const DIRECT_MAX_SEC = 25;
 const readJson = (p: string) => JSON.parse(readFileSync(p, "utf8"));
 
 function arg(name: string, def?: string) {
@@ -104,21 +108,28 @@ async function push(db: Db) {
     if (dry) { console.log(`· ${label}: ${r.path} (${(r.bytes / 1e6).toFixed(1)} МБ, ${r.durationSec.toFixed(0)} с), подпись ${p.caption.length} симв.`); continue; }
     const q = quota.get(acc.id) ?? (await IG.publishingLimit(acc.igUserId!));
     if (q.used >= q.total - 1) { console.log(`· ${acc.id}: лимит ${q.used}/${q.total} за 24 ч — остальное позже`); continue; }
+    let tunnel: Tunnel | undefined;
     try {
       const kind = p.kind === "story" ? "STORIES" : "REELS";
-      // обложка: cover_url нужна публичная ссылка (PUBLIC_MEDIA_BASE_URL — когда будет домен); иначе кадр на 1,5 с
-      const base = process.env.PUBLIC_MEDIA_BASE_URL?.replace(/\/+$/, "");
-      const cover = r.path.replace(/\.mp4$/, ".cover.jpg");
-      const coverUrl = base && existsSync(join(ROOT, cover)) ? `${base}/${cover}` : undefined;
-      const container = p.igContainerId && (await IG.containerStatus(p.igContainerId).then((s) => s.status_code === "FINISHED", () => false))
-        ? p.igContainerId
-        : await IG.createContainer(acc.igUserId!, { kind, caption: p.caption, coverUrl, thumbOffsetMs: 1500 });
+      const cover = join(ROOT, r.path.replace(/\.mp4$/, ".cover.jpg"));
+      const reuse = p.igContainerId && (await IG.containerStatus(p.igContainerId).then((s) => s.status_code === "FINISHED", () => false));
+      // прямая загрузка (rupload) обрывается на видео длиннее ~30 с — тогда ссылка через cloudflared (--direct: всегда rupload)
+      const viaUrl = !reuse && !flag("direct") && r.durationSec > DIRECT_MAX_SEC;
+      if (viaUrl) {
+        console.log(`↑ ${label}: ${(r.bytes / 1e6).toFixed(1)} МБ, ${r.durationSec.toFixed(0)} с — по ссылке (cloudflared)…`);
+        tunnel = await openTunnel(existsSync(cover) ? [file, cover] : [file]);
+      }
+      const coverUrl = tunnel && existsSync(cover) ? tunnel.url(cover) : undefined;
+      const container = reuse
+        ? p.igContainerId!
+        : await IG.createContainer(acc.igUserId!, { kind, caption: p.caption, coverUrl, thumbOffsetMs: 1500, videoUrl: tunnel?.url(file) });
       await db.update(T.posts).set({ igContainerId: container, state: "queued", updatedAt: new Date() }).where(eq(T.posts.id, p.id));
-      if (container !== p.igContainerId) {
+      if (!reuse && !viaUrl) {
         console.log(`↑ ${label}: загрузка ${(r.bytes / 1e6).toFixed(1)} МБ…`);
         await IG.upload(container, file);
       }
       await IG.waitReady(container);
+      await tunnel?.close(); tunnel = undefined;
       const mediaId = await IG.publish(acc.igUserId!, container);
       const m = await IG.media(mediaId).catch(() => undefined);
       await db.update(T.posts).set({
@@ -132,6 +143,8 @@ async function push(db: Db) {
       await db.update(T.posts).set({ state: "error", error: msg.slice(0, 500), updatedAt: new Date() }).where(eq(T.posts.id, p.id));
       console.error(`✗ ${label}: ${msg}`);
       process.exitCode = 1;
+    } finally {
+      await tunnel?.close();
     }
   }
 }
