@@ -7,7 +7,7 @@
  *   pnpm posts list [--account yt-ru]            — что запланировано
  * Правила: маркировка ИИ всегда (content/disclosure.json); 1–3 видео в день на канал; подряд не повторяем фон и главного героя.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { and, asc, desc, eq, gte, inArray, isNotNull, sql } from "drizzle-orm";
@@ -24,8 +24,12 @@ function arg(name: string, def?: string) {
 }
 const flag = (name: string) => process.argv.includes(`--${name}`);
 
-const toEpisode = (r: typeof T.episodes.$inferSelect) =>
-  Episode.parse({ id: r.id, jokeId: r.jokeId, locale: r.locale, title: r.title, location: r.location, place: r.place ?? undefined, cast: r.cast, roles: r.roles, lines: r.lines, music: r.music ?? undefined });
+/** Эпизод для подписи: из content/episodes (полная схема со сценами), иначе — из строки базы. */
+const toEpisode = (r: typeof T.episodes.$inferSelect) => {
+  const f = join(ROOT, "content", "episodes", `${r.id}.json`);
+  if (existsSync(f)) return Episode.parse(JSON.parse(readFileSync(f, "utf8")));
+  return Episode.parse({ id: r.id, jokeId: r.jokeId, locale: r.locale, title: r.title, location: r.location, place: r.place ?? undefined, cast: r.cast, roles: r.roles, lines: r.lines, music: r.music ?? undefined });
+};
 
 /** Главный герой эпизода: кто говорит больше всех (не рассказчик). */
 function lead(ep: Episode) {
