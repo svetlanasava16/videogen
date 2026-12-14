@@ -43,6 +43,8 @@ pnpm ig metrics                             # insights → post_metrics, followe
 - Only renders with publishable voice (not in `TEST_VOICES`). Cover: frame at 1.5 s unless `PUBLIC_MEDIA_BASE_URL` is set (then `<hash>.cover.jpg`). Limit 100 API posts / 24 h per account.
 - Analysis of the numbers: `pnpm metrics report`, then the social-media-skills `analytics-and-reporting` / `instagram-growth` skills on top of `docs/metrics-report.md`.
 
+- **Captions:** hook + question from `content/hooks/<locale>.json` (write one per new video or compilation before `posts plan`, no punchline). Never put the joke text in a caption or comment: texts go to Threads. After edits run `pnpm posts recaption`.
+
 ## Manual Instagram posting (fallback: ig-ru, ig-en)
 Voice-over comes from the other computer through git (**jokes-voice**). Then:
 ```bash
