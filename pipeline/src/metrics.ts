@@ -70,8 +70,10 @@ async function report(db: Db) {
   const latest = sql`(select distinct on (post_id) * from post_metrics order by post_id, captured_at desc)`;
   const rows = (await db.execute(sql`
     select p.id, p.account_id, a.platform, a.locale, p.kind, p.episode_id, e.title, e.location, e.cast, p.url, p.published_at,
-           coalesce(m.views,0) views, coalesce(m.likes,0) likes, coalesce(m.comments,0) comments, coalesce(m.shares,0) shares, coalesce(m.saves,0) saves
+           coalesce(m.views,0) views, coalesce(m.likes,0) likes, coalesce(m.comments,0) comments, coalesce(m.shares,0) shares, coalesce(m.saves,0) saves,
+           m.raw, r.duration_sec, p.compilation_id
     from posts p join accounts a on a.id = p.account_id left join episodes e on e.id = p.episode_id left join ${latest} m on m.post_id = p.id
+    left join renders r on r.id = p.render_id
     where p.state = 'published'`)) as any[];
   const eng = (r: any) => Number(r.likes) + Number(r.comments) * 2 + Number(r.shares) * 3 + Number(r.saves) * 2;
   const by = (key: (r: any) => string) => {
@@ -88,10 +90,36 @@ async function report(db: Db) {
   const head = "| | posts | views | views/post | engagement |\n|---|---|---|---|---|";
   const top = [...rows].sort((a, b) => Number(b.views) - Number(a.views)).slice(0, 20)
     .map((r) => `| ${r.account_id} | [${r.title ?? r.episode_id}](${r.url ?? "#"}) | ${r.views} | ${r.likes} | ${r.comments} | ${r.shares} | ${r.saves} |`);
+  // эксперименты: формат, длина, время выхода → охват, досмотр (средний просмотр / длина), репосты+сохранения на 1000 просмотров
+  const dur = (r: any) => Number(r.duration_sec ?? 0);
+  const bucket = (d: number) => (!d ? "—" : d < 20 ? "<20 с" : d < 40 ? "20–40 с" : d < 70 ? "40–70 с" : d < 120 ? "70–120 с" : "120+ с");
+  const slot = (r: any) => {
+    if (!r.published_at) return "—";
+    const h = (new Date(r.published_at).getUTCHours() + 3) % 24; // МСК
+    return h < 12 ? "утро (до 12 МСК)" : h < 17 ? "день (12–17)" : "вечер (17+)";
+  };
+  const exp = (key: (r: any) => string) => {
+    const g = new Map<string, { n: number; views: number; reach: number; watch: number; ret: number; nret: number; sv: number }>();
+    for (const r of rows) {
+      const k = key(r), raw = (r.raw ?? {}) as Record<string, number>;
+      const v = g.get(k) ?? { n: 0, views: 0, reach: 0, watch: 0, ret: 0, nret: 0, sv: 0 };
+      const w = Number(raw.ig_reels_avg_watch_time ?? 0) / 1000;
+      v.n++; v.views += Number(r.views); v.reach += Number(raw.reach ?? 0); v.sv += Number(r.shares) + Number(r.saves); v.watch += w;
+      if (w && dur(r)) { v.ret += Math.min(1, w / dur(r)); v.nret++; }
+      g.set(k, v);
+    }
+    return [...g.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([k, v]) =>
+      `| ${k} | ${v.n} | ${Math.round(v.views / v.n)} | ${Math.round(v.reach / v.n)} | ${(v.watch / v.n).toFixed(1)} с | ${v.nret ? Math.round((100 * v.ret) / v.nret) + "%" : "–"} | ${v.views ? ((1000 * v.sv) / v.views).toFixed(1) : "–"} |`);
+  };
+  const expHead = "| | постов | просмотры/пост | охват/пост | средний просмотр | досмотр | репосты+сохр. на 1000 |\n|---|---|---|---|---|---|---|";
   const md = [
     "# Метрики публикаций", "", `Сгенерировано \`pnpm metrics report\` ${new Date().toISOString().slice(0, 16)}Z. Опубликовано: ${rows.length}.`,
     "Engagement = (лайки + 2·комментарии + 3·репосты + 2·сохранения) / просмотры.", "",
     "## Топ-20 по просмотрам", "", "| аккаунт | эпизод | views | likes | comments | shares | saves |", "|---|---|---|---|---|---|---|", ...top, "",
+    "## Эксперименты", "", "Сравнение форматов (docs/EXPERIMENTS.md). Досмотр = средний просмотр / длина ролика.", "",
+    "### Формат", "", expHead, ...exp((r) => (r.kind === "compilation" ? "сборник" : "один анекдот")), "",
+    "### Длина", "", expHead, ...exp((r) => bucket(dur(r))), "",
+    "### Время выхода", "", expHead, ...exp(slot), "",
     "## По площадкам", "", head, ...by((r) => r.platform), "",
     "## По языкам", "", head, ...by((r) => r.locale), "",
     "## По фону", "", head, ...by((r) => r.location ?? "—"), "",
