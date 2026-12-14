@@ -7,7 +7,7 @@ import { frameOf } from "./tracks";
 import type { Performance } from "./types";
 import type { CaptionLine } from "./sample";
 
-export const VOLUME = { voice: 1, sfx: 0.8, laugh: 0.7, music: 0.1, musicDucked: 0.05 };
+export const VOLUME = { voice: 1, sfx: 0.8, laugh: 0.7, music: 0.4, musicDucked: 0.2 };
 /** Вход и выход музыки, кадров. */
 export const MUSIC_FADE = 15;
 /** Затухание закадрового смеха в конце, кадров. */
