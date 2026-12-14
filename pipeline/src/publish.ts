@@ -72,7 +72,7 @@ async function plan(db: Db) {
 
   if (kind === "compilation") return planCompilations(db, acc, times);
 
-  const used = new Set((await db.select({ e: T.posts.episodeId }).from(T.posts).where(and(eq(T.posts.accountId, acc.id), eq(T.posts.kind, kind)))).map((r) => r.e));
+  const used = new Set((await db.select({ e: T.posts.episodeId }).from(T.posts).where(and(eq(T.posts.accountId, acc.id), eq(T.posts.kind, kind), sql`${T.posts.state} <> 'deleted'`))).map((r) => r.e));
   const taken = new Set((await db.select({ t: T.posts.scheduledAt }).from(T.posts).where(eq(T.posts.accountId, acc.id))).map((r) => r.t.getTime()));
   // для видео нужен рендер с настоящей озвучкой (без --allow-silent: немые и тестовые рендеры не публикуем)
   const silentOk = flag("allow-silent");
@@ -127,7 +127,7 @@ async function plan(db: Db) {
 /** План сборников: отрендеренные (с настоящей озвучкой) и ещё не опубликованные на аккаунте. */
 async function planCompilations(db: Db, acc: typeof T.accounts.$inferSelect, times: Date[]) {
   const silentOk = flag("allow-silent");
-  const posted = new Set((await db.select({ c: T.posts.compilationId }).from(T.posts).where(eq(T.posts.accountId, acc.id))).map((r) => r.c));
+  const posted = new Set((await db.select({ c: T.posts.compilationId }).from(T.posts).where(and(eq(T.posts.accountId, acc.id), sql`${T.posts.state} <> 'deleted'`))).map((r) => r.c)); // удалённые с площадки можно выложить заново
   const taken = new Set((await db.select({ t: T.posts.scheduledAt }).from(T.posts).where(eq(T.posts.accountId, acc.id))).map((r) => r.t.getTime()));
   const renders = (await db.select().from(T.renders).where(isNotNull(T.renders.compilationId)))
     .filter((r) => silentOk || !TEST_VOICES.includes(r.voice ?? "none"));
