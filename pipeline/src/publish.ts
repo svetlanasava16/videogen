@@ -1,7 +1,7 @@
 /**
  * Публикация через Postiz, учёт в базе (таблица posts).
  *   pnpm posts accounts                         — интеграции Postiz → content/accounts.json (по handle)
- *   pnpm posts plan --account ig-ru [--per-day 2] [--days 7] [--from 2026-12-01] [--kind video|story|text|compilation] [--allow-silent] [--dry-run]
+ *   pnpm posts plan --account ig-ru [--per-day 2] [--days 7] [--from 2026-12-01] [--kind video|story|text|compilation] [--only <compilationId,…>] [--allow-silent] [--dry-run]
  *   pnpm posts push [--account yt-ru] [--limit 20] [--draft] [--private] [--dry-run]
  *   pnpm posts sync                              — статусы и ссылки из Postiz → posts
  *   pnpm posts list [--account yt-ru]            — что запланировано
@@ -127,7 +127,8 @@ async function planCompilations(db: Db, acc: typeof T.accounts.$inferSelect, tim
   const taken = new Set((await db.select({ t: T.posts.scheduledAt }).from(T.posts).where(eq(T.posts.accountId, acc.id))).map((r) => r.t.getTime()));
   const renders = (await db.select().from(T.renders).where(isNotNull(T.renders.compilationId)))
     .filter((r) => silentOk || !TEST_VOICES.includes(r.voice ?? "none"));
-  const specs = loadCompilations().filter((c) => c.locale === acc.locale && !posted.has(c.id) && renders.some((r) => r.compilationId === c.id));
+  const only = arg("only")?.split(",");
+  const specs = loadCompilations().filter((c) => c.locale === acc.locale && !posted.has(c.id) && renders.some((r) => r.compilationId === c.id) && (!only || only.includes(c.id)));
   const free = times.filter((t) => !taken.has(t.getTime()));
   const titles = new Map((await db.select({ id: T.episodes.id, title: T.episodes.title }).from(T.episodes)).map((r) => [r.id, r.title]));
   const rowsOut = specs.slice(0, free.length).map((c, i) => ({
