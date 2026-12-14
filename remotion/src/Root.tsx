@@ -9,7 +9,7 @@ import { Acts } from "./Acts";
 import { Outfits, outfitsSize } from "./Outfits";
 import { Locations } from "./Locations";
 import { BackdropLayer } from "./art/BackdropLayer";
-import { Cover } from "./Cover";
+import { Cover, type CoverProps } from "./Cover";
 import { Avatar } from "./Avatar";
 import { TownPreview } from "./world/Flyover";
 import { FlyoverPreview } from "./world/FlyoverPreview";
@@ -47,8 +47,8 @@ export const Root = () => (
     calculateMetadata={({ props }) => ({ durationInFrames: (props as { frames?: number }).frames ?? 48 })} />
   <Composition id="Avatar" component={Avatar} width={1080} height={1080} fps={30} durationInFrames={1} defaultProps={{ bg: "#17171c", color: "#fff", dot: "#e0a030" }} />
   <Composition id="Town" component={TownPreview} width={1080} height={1920} fps={30} durationInFrames={1} defaultProps={{ locale: "ru" as const }} />
-  <Composition id="Cover" component={Cover} width={1080} height={1920} fps={30} durationInFrames={1} defaultProps={defaultEpisode}
-    calculateMetadata={({ props }) => ({ props: Episode.parse(props) })} />
+  <Composition id="Cover" component={Cover} width={1080} height={1920} fps={30} durationInFrames={1} defaultProps={defaultEpisode as CoverProps}
+    calculateMetadata={({ props }) => ({ props: { ...Episode.parse(props), coverBadge: (props as CoverProps).coverBadge } })} />
   <Composition
     id="Performance"
     component={PerformanceView}

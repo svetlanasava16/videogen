@@ -51,6 +51,14 @@ function musicId(ep: Episode) {
   return (ep.music ?? pick(lib, ep.id)?.id) ?? null;
 }
 
+/** «3 АНЕКДОТА», «5 АНЕКДОТОВ», «3 JOKES», «3 WITZE». */
+function countBadge(n: number, locale: string) {
+  if (locale === "en") return `${n} JOKES`;
+  if (locale === "de") return `${n} WITZE`;
+  const m10 = n % 10, m100 = n % 100;
+  return `${n} ${m10 === 1 && m100 !== 11 ? "АНЕКДОТ" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "АНЕКДОТА" : "АНЕКДОТОВ"}`;
+}
+
 /** Запуск Remotion CLI в пакете remotion. */
 function remotion(args: string[]) {
   const r = spawnSync("npx", ["remotion", ...args, "--log=error"], { cwd: REMOTION, encoding: "utf8" });
@@ -90,7 +98,10 @@ async function renderCompilation(id: string, force: boolean) {
     mkdirSync(join(ROOT, "renders", "compilations", id), { recursive: true });
     const t0 = Date.now();
     remotion(["render", join(tmp, "bundle"), "Compilation", join(ROOT, rel), `--props=${propsFile}`, "--codec=h264"]);
-    remotion(["still", join(tmp, "bundle"), "Cover", join(ROOT, rel.replace(/\.mp4$/, ".cover.jpg")), `--props=${episodePath(spec.episodes[0])}`, "--image-format=jpeg", "--jpeg-quality=90"]);
+    // обложка сборника: герои и заголовок первого анекдота, на плашке — сколько их («3 АНЕКДОТА»)
+    const coverFile = join(tmp, "cover.json");
+    writeFileSync(coverFile, JSON.stringify({ ...props.episodes[0], coverBadge: countBadge(props.episodes.length, spec.locale) }));
+    remotion(["still", join(tmp, "bundle"), "Cover", join(ROOT, rel.replace(/\.mp4$/, ".cover.jpg")), `--props=${coverFile}`, "--image-format=jpeg", "--jpeg-quality=90"]);
     const out = join(ROOT, rel);
     const row = {
       episodeId: null, compilationId: id, path: rel, sha256: sha(readFileSync(out)), bytes: statSync(out).size,
