@@ -116,7 +116,7 @@ function accountRows(): Row[] {
   if (!existsSync(p)) return [];
   return (readJson(p).accounts as any[]).map((a) => ({
     id: a.id, platform: a.platform, locale: a.locale, handle: a.handle || null,
-    postizIntegrationId: a.postizIntegrationId || null, active: Boolean(a.active),
+    postizIntegrationId: a.postizIntegrationId || null, igUserId: a.igUserId || null, active: Boolean(a.active),
     hash: hashOf(a),
   }));
 }
@@ -143,6 +143,7 @@ export async function sync(db: Db) {
     const set: Record<string, unknown> = { platform: row.platform, locale: row.locale, active: row.active, updatedAt: sql`now()` };
     if (row.handle) set.handle = row.handle;
     if (row.postizIntegrationId) set.postizIntegrationId = row.postizIntegrationId;
+    if (row.igUserId) set.igUserId = row.igUserId;
     await db.insert(T.accounts).values(row as any).onConflictDoUpdate({ target: T.accounts.id, set });
   }
   console.log(`accounts    ${acc.length} in content/accounts.json`);

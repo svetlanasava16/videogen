@@ -1,6 +1,6 @@
 /**
  * Метрики публикаций.
- *   pnpm metrics pull     — снимок по каждому опубликованному посту (Postiz analytics) + подписчики аккаунтов
+ *   pnpm metrics pull     — снимок по каждому опубликованному посту (Instagram Graph API напрямую, остальное — Postiz analytics) + подписчики
  *   pnpm metrics report   — docs/metrics-report.md: топ постов, разрезы по площадке, языку, герою, фону
  * Регулярный запуск: infra/launchd/com.anek.metrics.plist (каждые 6 часов).
  */
@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { connect, schema as T, type Db } from "@jf/db";
 import * as P from "./publish/postiz.js";
+import { pullInstagram } from "./ig.js";
 import { ROOT } from "./util.js";
 
 /** Имена метрик у разных площадок → наши колонки. */
@@ -35,6 +36,9 @@ function totals(series: P.Series[]) {
 }
 
 async function pull(db: Db) {
+  // Instagram напрямую (посты с ig_media_id, META_ACCESS_TOKEN в .env); остальное — через Postiz
+  await pullInstagram(db);
+  if (!process.env.POSTIZ_API_KEY) return console.log("postiz: POSTIZ_API_KEY не задан — пропуск");
   const posts = await db.select().from(T.posts).where(and(eq(T.posts.state, "published"), isNotNull(T.posts.postizPostId)));
   let n = 0;
   for (const p of posts) {

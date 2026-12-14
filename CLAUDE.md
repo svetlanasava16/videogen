@@ -76,7 +76,7 @@ LLM-шаги не вызывают API: скрипты режут работу �
 - `jokes-scripts` — сценарии и переводы → `content/episodes/`, превью;
 - `jokes-sources` — новые источники анекдотов и языки;
 - `jokes-engine` — движок: сцены как данные, режиссёр и камера, городок Анекдотск, сборники с пролётом, места из данных;
-- `jokes-voice` — озвучка ElevenLabs: кастинг голосов, генерация, передача через git;
-- `jokes-publish` — рендер, база `anek-db`, ручной постинг в Instagram (`pnpm board`), Postiz, метрики, правила маркировки.
+- `jokes-voice` — озвучка ElevenLabs и локальный VoiceStudio (docs/VOICESTUDIO.md): кастинг, генерация, проверка `pnpm voice verify`, передача через git;
+- `jokes-publish` — рендер, проверка рендеров (`pnpm cuts`), база `anek-db`, Instagram напрямую (`pnpm ig`, docs/INSTAGRAM.md) и вручную (`pnpm board`), Postiz, метрики, правила маркировки.
 Рабочее название проекта — ANEK. В каждой публикации честная маркировка: голос — ИИ, видео — ANEK., персонажи вымышлены (`content/disclosure.json`). Публиковать (push не в draft или private) — только по просьбе пользователя.
 Коммиты делать в ветку (не в `main`), пушить только по просьбе.

@@ -111,6 +111,8 @@ export const accounts = pgTable("accounts", {
   locale: text("locale").notNull(),
   handle: text("handle"),
   postizIntegrationId: text("postiz_integration_id"),
+  /** Instagram: id профессионального аккаунта в Graph API (pnpm ig accounts) — для прямой публикации без Postiz. */
+  igUserId: text("ig_user_id"),
   active: boolean("active").notNull().default(false),
   updatedAt: updated(),
 });
@@ -131,6 +133,9 @@ export const posts = pgTable("posts", {
   scheduledAt: ts("scheduled_at").notNull(),
   postizPostId: text("postiz_post_id"),
   postizMediaId: text("postiz_media_id"),
+  /** Instagram Graph API напрямую (pnpm ig push): контейнер загрузки и опубликованное медиа. */
+  igContainerId: text("ig_container_id"),
+  igMediaId: text("ig_media_id"),
   publishedAt: ts("published_at"),
   url: text("url"),
   error: text("error"),

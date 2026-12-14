@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Каждые 15 минут: опубликовать в Instagram посты, у которых подошло время (pnpm posts plan → pnpm ig push).
+  Мак должен быть включён и не спать в часы публикаций. Ставить только после пробной публикации руками.
+  Установка (вручную, один раз):
+    sed "s#__REPO__#$PWD#g" infra/launchd/com.anek.ig.plist > ~/Library/LaunchAgents/com.anek.ig.plist
+    launchctl load ~/Library/LaunchAgents/com.anek.ig.plist
+  Остановить: launchctl unload ~/Library/LaunchAgents/com.anek.ig.plist
+  Лог: data/backups/ig.log
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.anek.ig</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string><string>-lc</string>
+    <string>cd __REPO__ &amp;&amp; pnpm -s ig push --limit 2</string>
+  </array>
+  <key>StartInterval</key><integer>900</integer>
+  <key>StandardOutPath</key><string>__REPO__/data/backups/ig.log</string>
+  <key>StandardErrorPath</key><string>__REPO__/data/backups/ig.log</string>
+</dict>
+</plist>
