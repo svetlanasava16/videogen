@@ -59,6 +59,8 @@ pnpm board                                          # prints http://<mac>.local:
 - Account handles: `content/accounts.json` (`ig-ru`, `ig-en` active), then `pnpm db sync`.
 
 ## Compilations
+**Not for Instagram since 2026-12-15: one Reel = one joke (docs/EXPERIMENTS.md).** Plan `--kind video` only, unless the user asks for a compilation.
+
 `pnpm compile --locale ru --size 3 --voiced` → `pnpm render --compilation <id>` → `pnpm posts plan --account ig-ru --kind compilation` (caption lists the jokes, then disclosure and rights). Details: **jokes-engine**.
 
 ## Publish via Postiz (later)
