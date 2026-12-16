@@ -75,6 +75,18 @@
       },
       "beats": [
         {
+          "type": "drive",
+          "vehicle": "lambo",
+          "to": "road-right",
+          "from": "off-left"
+        },
+        {
+          "type": "drive",
+          "vehicle": "logan",
+          "to": "road-left",
+          "from": "off-left"
+        },
+        {
           "type": "line",
           "ref": "l1"
         },
@@ -93,6 +105,25 @@
         {
           "type": "line",
           "ref": "l5"
+        }
+      ],
+      "vehicles": [
+        {
+          "id": "lambo",
+          "kind": "car",
+          "plane": "back",
+          "riders": [
+            "nachalnik"
+          ],
+          "color": "#f2b632"
+        },
+        {
+          "id": "logan",
+          "kind": "car",
+          "riders": [
+            "muzhik"
+          ],
+          "color": "#b9c2cc"
         }
       ],
       "transition": "cut"

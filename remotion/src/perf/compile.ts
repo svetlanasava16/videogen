@@ -167,10 +167,25 @@ function compileView(ep: Episode, tl: Timeline, scv: SceneTL, frames: number[], 
     let x = b.x + toCentre * b.w * 0.28;
     const table = e.action === "put" ? geo.setItems.find((it) => TABLE_TOP[it.item] !== undefined && Math.abs(geo.itemZ(it) - b.z) < 0.2 && Math.abs(geo.setX(it.at) - x) < pieceWidth(it, geo.stageW, geo.castK * depthScale(geo.itemZ(it))) / 2) : undefined;
     const surfaces = (sub ? sub.surfaces : loc?.surfaces) ?? [];
-    const bg = e.action === "put" && !table
+    let bg = e.action === "put" && !table
       ? surfaces.filter((sf) => x >= sf.x0 * geo.stageW && x <= sf.x1 * geo.stageW && Math.abs(sf.z - b.z) < 0.5).sort((p, q) => Math.abs(p.z - b.z) - Math.abs(q.z - b.z))[0]
       : undefined;
     if (bg && bg.z > b.z + 0.1) x = Math.min(bg.x1 * geo.stageW, Math.max(bg.x0 * geo.stageW, b.x + toCentre * b.w * 0.5));
+    // у стола сбоку от куклы: с «центральной» стороны поверхности нет, но до края стола рука достаёт — кладём на край
+    if (e.action === "put" && !table && !bg) {
+      const reach = b.w * 0.6;
+      bg = surfaces.filter((sf) => Math.abs(sf.z - b.z) < 0.5 && b.x + reach >= sf.x0 * geo.stageW && b.x - reach <= sf.x1 * geo.stageW)
+        .sort((p, q) => Math.abs(p.z - b.z) - Math.abs(q.z - b.z))[0];
+      if (bg) x = b.x < bg.x0 * geo.stageW ? bg.x0 * geo.stageW + 40 : b.x > bg.x1 * geo.stageW ? bg.x1 * geo.stageW - 40 : x;
+    }
+    // на одной поверхности предметы ложатся рядом, а не друг в друга
+    if (bg) {
+      const dir = x < ((bg.x0 + bg.x1) / 2) * geo.stageW ? 1 : -1;
+      const at = sec(e.frame, fps);
+      const busy = (v: number) => props.some((p) => p.z === bg!.z - 0.02 && (p.until === undefined || p.until > at) && Math.abs(p.x - v) < 75);
+      for (let i = 0; i < 4 && busy(x); i++) x += dir * 80;
+      x = Math.min(bg.x1 * geo.stageW, Math.max(bg.x0 * geo.stageW, x));
+    }
     const z = table ? geo.itemZ(table) - 0.02 : bg ? bg.z - 0.02 : b.z - 0.005;
     const k = table ? geo.castK * depthScale(geo.itemZ(table)) : bg ? depthScale(bg.z) : geo.castK * depthScale(b.z);
     const surface = table ? feetY(geo.itemZ(table), H) - TABLE_TOP[table.item] * k : bg ? feetY(bg.z, H) - bg.top * k : feetY(b.z, H);

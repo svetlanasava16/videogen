@@ -92,14 +92,28 @@
       },
       "beats": [
         {
-          "type": "move",
-          "who": "muzhik",
-          "to": "left"
+          "type": "drive",
+          "vehicle": "mers",
+          "to": "road-right",
+          "from": "off-right"
         },
         {
-          "type": "move",
+          "type": "drive",
+          "vehicle": "zapor",
+          "to": "road-left",
+          "from": "off-left"
+        },
+        {
+          "type": "alight",
           "who": "nachalnik",
-          "to": "car"
+          "vehicle": "mers",
+          "to": "right"
+        },
+        {
+          "type": "alight",
+          "who": "muzhik",
+          "vehicle": "zapor",
+          "to": "front-left"
         },
         {
           "type": "line",
@@ -118,6 +132,11 @@
           "ref": "l4"
         },
         {
+          "type": "act",
+          "who": "muzhik",
+          "act": "nod"
+        },
+        {
           "type": "line",
           "ref": "l5"
         },
@@ -128,6 +147,25 @@
         {
           "type": "line",
           "ref": "l7"
+        }
+      ],
+      "vehicles": [
+        {
+          "id": "mers",
+          "kind": "car",
+          "plane": "back",
+          "riders": [
+            "nachalnik"
+          ],
+          "color": "#2b2b33"
+        },
+        {
+          "id": "zapor",
+          "kind": "car",
+          "riders": [
+            "muzhik"
+          ],
+          "color": "#d8c9a0"
         }
       ],
       "transition": "cut"

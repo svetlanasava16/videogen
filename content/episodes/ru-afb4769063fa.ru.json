@@ -84,12 +84,11 @@
         {
           "type": "move",
           "who": "muzhik",
-          "to": "left"
+          "to": "sofa"
         },
         {
-          "type": "move",
-          "who": "muzhik-sosed",
-          "to": "right"
+          "type": "line",
+          "ref": "l1"
         },
         {
           "type": "prop",
@@ -102,10 +101,6 @@
           "who": "muzhik-sosed",
           "item": "phone",
           "action": "hold"
-        },
-        {
-          "type": "line",
-          "ref": "l1"
         },
         {
           "type": "line",
@@ -128,6 +123,12 @@
           "ref": "l6"
         }
       ],
+      "split": {
+        "location": "kukhnya",
+        "cast": [
+          "muzhik-sosed"
+        ]
+      },
       "transition": "cut"
     }
   ],

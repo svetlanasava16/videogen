@@ -60,7 +60,8 @@ export function cameraAt(
 ): Cam {
   const ks = keys(tl, sc, geo.present);
   const stateOf = (k: Key, f: number): Cam => {
-    if (k.shot === "wide" || !k.on || !geo.present(k.on, k.frame)) {
+    // разделённый экран: говорящий в другой половине — здесь общий план (его координаты к этому месту не относятся)
+    if (k.shot === "wide" || !k.on || !sc.scene.cast.includes(k.on) || !geo.present(k.on, k.frame)) {
       const stageW = geo.stageW ?? geo.width;
       if (stageW <= geo.width) return { scale: 1, fx: geo.width / 2, fy: geo.height / 2 };
       // широкая сцена: общий план — на говорящего (если виден), иначе на середину присутствующих

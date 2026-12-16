@@ -373,6 +373,15 @@ const propArt = (id: string, up: (children: React.ReactNode) => React.ReactNode)
         <rect x={-22} y={-50} width={44} height={6} fill="#e0a030" />
         <rect x={-14} y={-34} width={28} height={14} rx={3} fill={PAPER} />
       </g>));
+    case "candy-box":
+      // коробка шоколадных конфет: плоская, с лентой и бантом
+      return g(up(<g transform="rotate(-6)">
+        <rect x={-58} y={-44} width={116} height={78} rx={6} fill="#8e2f3c" />
+        <rect x={-50} y={-36} width={100} height={62} rx={4} fill="none" stroke="#e0a030" strokeWidth={3} />
+        {[-30, -10].map((x) => <circle key={x} cx={x} cy={8} r={8} fill="#5a3320" />)}
+        <rect x={18} y={-44} width={12} height={78} fill="#e0a030" />
+        <path d="M24 -38 Q2 -62 0 -42 Q2 -30 24 -34 Q46 -30 48 -42 Q46 -62 24 -38 Z" fill="#f0c050" />
+      </g>));
     case "canister":
       // пластиковая канистра с пивом и винтовой крышкой, держат за ручку
       return g(up(<>
@@ -661,6 +670,7 @@ const REST: Record<string, Rest> = {
   chicken: { dx: -2, dy: -124 },
   coffin: { rot: -90, flat: 0.55, dx: 11, dy: 6.5, draw: () => <CoffinBody /> },
   snake: { rot: -90, flat: 0.4, dx: -52.2, dy: -18.5 },
+  "candy-box": { flat: 0.45, dx: 0, dy: -14 },
   "chocolate-bar": { rot: 98, flat: 0.45, dx: -42, dy: -10 },
   baby: { rot: 18, dx: -5, dy: -6 },
   pen: { rot: 58, dx: -4.8, dy: -3.5 },

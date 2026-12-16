@@ -73,27 +73,23 @@
         {
           "type": "move",
           "who": "sluzhivy",
-          "to": "left"
+          "to": "road-left"
         },
         {
-          "type": "move",
-          "who": "muzhik",
-          "to": "right"
+          "type": "drive",
+          "vehicle": "auto",
+          "to": "road-right",
+          "from": "off-right"
         },
         {
-          "type": "move",
-          "who": "vovochka",
-          "to": "car"
+          "type": "line",
+          "ref": "l1"
         },
         {
           "type": "prop",
           "who": "muzhik",
           "item": "certificate",
           "action": "hold"
-        },
-        {
-          "type": "line",
-          "ref": "l1"
         },
         {
           "type": "line",
@@ -117,6 +113,18 @@
         {
           "type": "line",
           "ref": "l4"
+        }
+      ],
+      "vehicles": [
+        {
+          "id": "auto",
+          "kind": "car",
+          "riders": [
+            "muzhik",
+            "vovochka"
+          ],
+          "color": "#4a6fa5",
+          "facing": "left"
         }
       ],
       "transition": "cut"

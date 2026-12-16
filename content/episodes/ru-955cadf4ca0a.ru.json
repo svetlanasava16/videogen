@@ -98,16 +98,12 @@
         {
           "type": "move",
           "who": "doktor",
-          "to": "teacher-desk"
-        },
-        {
-          "type": "line",
-          "ref": "l1"
+          "to": "behind-desk"
         },
         {
           "type": "move",
           "who": "paren",
-          "to": "right",
+          "to": "center",
           "from": "off-left"
         },
         {
@@ -124,15 +120,43 @@
         },
         {
           "type": "line",
+          "ref": "l1"
+        },
+        {
+          "type": "line",
           "ref": "l2"
+        },
+        {
+          "type": "prop",
+          "who": "paren",
+          "item": "candy-box",
+          "action": "hold"
         },
         {
           "type": "line",
           "ref": "l3"
         },
         {
+          "type": "prop",
+          "who": "paren",
+          "item": "candy-box",
+          "action": "put"
+        },
+        {
           "type": "line",
           "ref": "l4"
+        },
+        {
+          "type": "prop",
+          "who": "paren",
+          "item": "pen",
+          "action": "hold"
+        },
+        {
+          "type": "prop",
+          "who": "paren",
+          "item": "pen",
+          "action": "put"
         },
         {
           "type": "line",
@@ -143,8 +167,25 @@
           "ref": "l6"
         },
         {
+          "type": "act",
+          "who": "doktor",
+          "act": "write"
+        },
+        {
           "type": "line",
           "ref": "l7"
+        },
+        {
+          "type": "prop",
+          "who": "paren",
+          "item": "candy-box",
+          "action": "hold"
+        },
+        {
+          "type": "prop",
+          "who": "paren",
+          "item": "pen",
+          "action": "hold"
         },
         {
           "type": "prop",

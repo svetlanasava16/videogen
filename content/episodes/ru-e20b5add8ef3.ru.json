@@ -5,8 +5,8 @@
   "title": "Хорошая новость",
   "kind": "joke",
   "v": 2,
-  "location": "ofis",
-  "place": "office",
+  "location": "gostinaya",
+  "place": "home-living-room",
   "cast": [
     "zhena",
     "muzhik"
@@ -56,7 +56,7 @@
   "explicit": false,
   "scenes": [
     {
-      "location": "ofis",
+      "location": "gostinaya",
       "cast": [
         "zhena",
         "muzhik"
@@ -77,12 +77,12 @@
         {
           "type": "move",
           "who": "zhena",
-          "to": "left"
+          "to": "sofa"
         },
         {
           "type": "move",
           "who": "muzhik",
-          "to": "right"
+          "to": "desk"
         },
         {
           "type": "prop",
@@ -117,6 +117,12 @@
           "ref": "l5"
         }
       ],
+      "split": {
+        "location": "ofis",
+        "cast": [
+          "muzhik"
+        ]
+      },
       "transition": "cut"
     }
   ],

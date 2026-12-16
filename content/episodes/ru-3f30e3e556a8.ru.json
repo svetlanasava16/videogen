@@ -103,13 +103,20 @@
       "beats": [
         {
           "type": "move",
-          "who": "devushka-blondinka",
-          "to": "car"
+          "who": "sluzhivy",
+          "to": "road-left"
         },
         {
-          "type": "move",
+          "type": "prop",
           "who": "sluzhivy",
-          "to": "right"
+          "item": "baton-striped",
+          "action": "hold"
+        },
+        {
+          "type": "drive",
+          "vehicle": "auto",
+          "to": "road-right",
+          "from": "off-right"
         },
         {
           "type": "line",
@@ -140,6 +147,11 @@
           "ref": "l7"
         },
         {
+          "type": "act",
+          "who": "devushka-blondinka",
+          "act": "look-down"
+        },
+        {
           "type": "line",
           "ref": "l8"
         },
@@ -155,6 +167,12 @@
         },
         {
           "type": "prop",
+          "who": "sluzhivy",
+          "item": "baton-striped",
+          "action": "drop"
+        },
+        {
+          "type": "prop",
           "who": "devushka-blondinka",
           "item": "mirror",
           "action": "give",
@@ -167,6 +185,17 @@
         {
           "type": "line",
           "ref": "l10"
+        }
+      ],
+      "vehicles": [
+        {
+          "id": "auto",
+          "kind": "car",
+          "riders": [
+            "devushka-blondinka"
+          ],
+          "color": "#e8829f",
+          "facing": "left"
         }
       ],
       "transition": "cut"

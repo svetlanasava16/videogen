@@ -4,7 +4,8 @@
  */
 import { Easing, interpolate } from "remotion";
 import { PLANES, markOf, marksFor, subLocation, type SetItem } from "@jf/core";
-import { locations } from "../registry";
+import { characters, locations } from "../registry";
+import { BUILDS, asBuild } from "../puppet/motion";
 import type { SceneTL, Timeline } from "../timeline";
 import { BOX_H, BOX_W } from "../puppet/Rig";
 import { SEAT_ITEMS, SET_PIECES, pieceWidth } from "../world/SetPieces";
@@ -301,7 +302,9 @@ export function stageGeometry(tl: Timeline, sc: SceneTL, width: number, height: 
       const vs = vehScale(riding);
       const seat = riderSeat(id, riding, f);
       const h = height * PUPPET_H * vs * seat.s;
-      const feet = feetY(vehZ(riding), height) - seat.dy * vs;
+      // ребёнок ниже взрослого: в закрытой машине подсаживаем, чтобы лицо было в окне
+      const short = VEHICLE_SPECS[vehOf(riding)!.kind].open ? 0 : Math.max(0, BUILDS.stocky.bodyH + BUILDS.stocky.legH - BUILDS[asBuild(characters[id]?.look.build)].bodyH - BUILDS[asBuild(characters[id]?.look.build)].legH);
+      const feet = feetY(vehZ(riding), height) - seat.dy * vs - short * 1.6 * (h / BOX_H);
       return { x: xOf(id, f), z: vehZ(riding), h, w: (h * BOX_W) / BOX_H, top: feet - h * FEET, s: vs * seat.s };
     }
     const z = zAt(id, f);

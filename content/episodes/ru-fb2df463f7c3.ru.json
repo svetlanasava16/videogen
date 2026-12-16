@@ -76,33 +76,74 @@
         {
           "type": "move",
           "who": "sluzhivy",
-          "to": "roadside"
+          "to": "road-right"
         },
         {
-          "type": "move",
-          "who": "muzhik",
-          "to": "car"
+          "type": "prop",
+          "who": "sluzhivy",
+          "item": "baton-striped",
+          "action": "hold"
+        },
+        {
+          "type": "drive",
+          "vehicle": "golf",
+          "to": "road-left",
+          "from": "off-left"
         },
         {
           "type": "line",
           "ref": "l1"
         },
         {
+          "type": "act",
+          "who": "sluzhivy",
+          "act": "whistle"
+        },
+        {
+          "type": "prop",
+          "who": "sluzhivy",
+          "item": "baton-striped",
+          "action": "drop"
+        },
+        {
+          "type": "prop",
+          "who": "sluzhivy",
+          "item": "pistol",
+          "action": "hold"
+        },
+        {
           "type": "line",
           "ref": "l2"
+        },
+        {
+          "type": "shake",
+          "sec": 0.5,
+          "strength": "light"
+        },
+        {
+          "type": "alight",
+          "who": "muzhik",
+          "vehicle": "golf",
+          "to": "road-left"
         },
         {
           "type": "line",
           "ref": "l3"
         },
         {
-          "type": "move",
+          "type": "act",
           "who": "muzhik",
-          "to": "center"
+          "act": "shiver"
         },
         {
           "type": "line",
           "ref": "l4"
+        },
+        {
+          "type": "prop",
+          "who": "sluzhivy",
+          "item": "pistol",
+          "action": "drop"
         },
         {
           "type": "line",
@@ -111,6 +152,16 @@
         {
           "type": "line",
           "ref": "l6"
+        }
+      ],
+      "vehicles": [
+        {
+          "id": "golf",
+          "kind": "car",
+          "riders": [
+            "muzhik"
+          ],
+          "color": "#c8553d"
         }
       ],
       "transition": "cut"
