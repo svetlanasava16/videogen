@@ -14,7 +14,8 @@
  * Расписание: infra/launchd/com.anek.ig.plist (push каждые 15 мин) — загружать только с согласия пользователя.
  * Публикуются только рендеры с настоящей озвучкой (TEST_VOICES — нет), подпись с маркировкой уже в posts.caption.
  */
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { openTunnel, type Tunnel } from "./publish/tunnel.js";
 import { join, resolve } from "node:path";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
@@ -168,9 +169,10 @@ const STORY_HOUR = 11;
 const DAY = 24 * 3600 * 1000;
 
 /**
- * Одна сторис из уже вышедшего Reel. Файл берём у самого Instagram (media_url), туннель не нужен.
+ * Одна сторис из уже вышедшего Reel. mp4 на диске уже удалён, поэтому скачиваем ролик у Instagram (media_url) во временную
+ * папку и загружаем заново: по своей же ссылке Instagram файл не берёт (ошибка 2207076).
  * Каждый ролик показываем один раз (в posts на эпизод одна строка kind=story). auto — вызов из push: не чаще раза в сутки,
- * неудачная попытка тоже считается, чтобы не повторять её каждые 15 минут.
+ * неудачная попытка тоже считается, чтобы не повторять её каждые 15 минут; на следующий день ролик снова в очереди.
  * Ссылку-стикер на Reel Instagram API поставить не даёт.
  */
 async function story(db: Db, auto = false) {
@@ -179,8 +181,8 @@ async function story(db: Db, auto = false) {
   for (const acc of (await igAccountsOf(db, arg("account"))).filter((a) => a.igUserId)) {
     const shown = await db.select().from(T.posts).where(and(eq(T.posts.accountId, acc.id), eq(T.posts.kind, "story")));
     // 23 ч, а не 24: иначе время выхода каждый день сползает
-    if (auto && shown.some((s) => Date.now() - s.createdAt.getTime() < DAY - 3600_000)) continue;
-    const used = new Set(shown.map((s) => s.episodeId));
+    if (auto && shown.some((s) => Date.now() - s.updatedAt.getTime() < DAY - 3600_000)) continue;
+    const used = new Set(shown.filter((s) => s.state !== "error").map((s) => s.episodeId));
     const reels = await db.select({ p: T.posts, sec: T.renders.durationSec }).from(T.posts).innerJoin(T.renders, eq(T.renders.id, T.posts.renderId))
       .where(and(eq(T.posts.accountId, acc.id), eq(T.posts.kind, "video"), eq(T.posts.state, "published"), isNotNull(T.posts.igMediaId), lte(T.posts.publishedAt, new Date(Date.now() - DAY))));
     const fit = reels.filter((r) => r.p.episodeId && !used.has(r.p.episodeId) && r.sec <= STORY_MAX_SEC);
@@ -196,12 +198,27 @@ async function story(db: Db, auto = false) {
     const [row] = await db.insert(T.posts).values({
       accountId: acc.id, episodeId: best.episodeId, renderId: best.renderId, kind: "story", caption: "", title: best.title,
       disclosureVersion: best.disclosureVersion, state: "queued", scheduledAt: new Date(),
-    }).returning();
+    }).onConflictDoUpdate({ target: [T.posts.accountId, T.posts.episodeId, T.posts.kind], set: { state: "queued", error: null, scheduledAt: new Date(), updatedAt: new Date() } }).returning();
+    const tmp = mkdtempSync(join(tmpdir(), "anek-story-"));
+    let tunnel: Tunnel | undefined;
     await finishPost(db, row.id, acc.igUserId!, label, async () => {
       const videoUrl = await IG.mediaFileUrl(best.igMediaId!);
       if (!videoUrl) throw new Error("Instagram не отдал файл ролика (media_url)");
-      return IG.createContainer(acc.igUserId!, { kind: "STORIES", videoUrl });
+      const res = await fetch(videoUrl);
+      if (!res.ok) throw new Error(`ролик не скачался: HTTP ${res.status}`);
+      const file = join(tmp, "story.mp4");
+      writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+      const sec = reels.find((r) => r.p.id === best.id)!.sec;
+      if (sec > DIRECT_MAX_SEC) {
+        tunnel = await openTunnel([file]);
+        return IG.createContainer(acc.igUserId!, { kind: "STORIES", videoUrl: tunnel.url(file) });
+      }
+      const id = await IG.createContainer(acc.igUserId!, { kind: "STORIES" });
+      await IG.upload(id, file);
+      return id;
     });
+    await tunnel?.close();
+    rmSync(tmp, { recursive: true, force: true });
   }
 }
 
