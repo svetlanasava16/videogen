@@ -84,6 +84,14 @@ export async function createContainer(igUserId: string, o: { kind: "REELS" | "ST
   })).id;
 }
 
+/** Фотопост: JPEG по ссылке, пропорции от 4:5 до 1.91:1. */
+export async function createImageContainer(igUserId: string, o: { imageUrl: string; caption: string; altText?: string }) {
+  return (await graph<{ id: string }>("POST", `${igUserId}/media`, { image_url: o.imageUrl, caption: o.caption, alt_text: o.altText, is_ai_generated: true })).id;
+}
+
+/** Ссылка на файл опубликованного ролика на серверах Instagram: из неё делаем сторис (mp4 на диске уже удалён). */
+export const mediaFileUrl = async (id: string) => (await graph<{ media_url?: string }>("GET", id, { fields: "media_url" })).media_url;
+
 /** Загрузка файла целиком (rupload, resumable с offset 0). */
 export async function upload(containerId: string, file: string) {
   const size = statSync(file).size;

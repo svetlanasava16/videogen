@@ -5,6 +5,7 @@ import { TownMap, TOWN_H, TOWN_W } from "./TownMap";
 import type { Building } from "./town";
 import { routeBetween, type TownRoute } from "./route";
 import { Watermark } from "../components/Branding";
+import { Logo } from "../components/Logo";
 
 const ease = Easing.inOut(Easing.cubic);
 const ASPECT = 16 / 9; // высота / ширина кадра
@@ -63,19 +64,29 @@ export const Flyover = ({ frame, at, frames, from, to, locale, straight }: { fra
 
 /** Заставка сборника: город сверху, плавный наезд к первому зданию. */
 /** Заставка сборника: пролёт над картой города к первому зданию. Без названия поверх (пользователь убрал «Анекдоты из Анекдотска»). */
-export const TownIntro = ({ frame, frames, to, locale }: { frame: number; frames: number; to: Building; locale: Locale; title?: string }) => {
+/** land — кадр, на котором камера долетела (дальше стоит у здания), fadeFrom — с какого кадра карта тает; без них — тает на подлёте. */
+export const TownIntro = ({ frame, frames, to, locale, land = frames, fadeFrom }: { frame: number; frames: number; land?: number; fadeFrom?: number; to: Building; locale: Locale; title?: string }) => {
   if (frame > frames) return null;
-  const p = ease(Math.min(1, frame / frames));
+  const p = ease(Math.min(1, frame / land));
   const all: Box = { cx: TOWN_W / 2, cy: TOWN_H / 2, w: TOWN_H / ASPECT };
   const box = mix(all, focus(to), p);
-  const fade = interpolate(p, [0.85, 1], [1, 0], { extrapolateLeft: "clamp" });
+  const fade = fadeFrom === undefined ? interpolate(p, [0.85, 1], [1, 0], { extrapolateLeft: "clamp" })
+    : interpolate(frame, [fadeFrom, frames], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   return (
     <Fill style={{ opacity: fade }}>
-      <TownMap viewBox={viewBox(box)} locale={locale} labels={p > 0.3} />
+      <TownMap viewBox={viewBox(box)} locale={locale} highlight={p > 0.5 ? to.id : undefined} />
       <Watermark />
     </Fill>
   );
 };
+
+/** Карта с подписями для фотопоста 4:5 (композиция TownPoster): Instagram не принимает фото выше 4:5. */
+export const TownPoster = ({ locale = "ru" as Locale }: { locale?: Locale }) => (
+  <Fill>
+    <TownMap viewBox={`0 0 ${TOWN_H * 0.8} ${TOWN_H}`} locale={locale} stretch={(TOWN_H * 0.8) / TOWN_W} labelSize={64} />
+    <div style={{ position: "absolute", right: 56, bottom: 48 }}><Logo size={42} stroke="#00000088" /></div>
+  </Fill>
+);
 
 /** Превью карты целиком (композиция Town). */
 export const TownPreview = ({ locale = "ru" as Locale }: { locale?: Locale }) => (

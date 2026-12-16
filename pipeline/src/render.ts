@@ -15,11 +15,12 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { AudioLibrary, CompilationSpec, Episode, pick } from "@jf/core";
+import { AudioLibrary, CompilationSpec, Episode, pick, scenesOf } from "@jf/core";
 import { connect, schema as T } from "@jf/db";
 import { sha } from "./db.js";
 import { ROOT } from "./util.js";
 import { compileEpisode } from "../../remotion/src/perf/compile.js";
+import { buildingFor } from "../../remotion/src/world/town.js";
 
 const REMOTION = join(ROOT, "remotion");
 
@@ -42,7 +43,8 @@ const loadEpisode = (id: string) => Episode.parse(JSON.parse(readFileSync(episod
 export function renderHash(ep: Episode, codeHash: string) {
   const audio = readFileSync(join(ROOT, "content", "audio.json"), "utf8");
   const disclosure = readFileSync(join(ROOT, "content", "disclosure.json"), "utf8");
-  return sha(JSON.stringify(ep) + audio + disclosure + codeHash).slice(0, 16);
+  const town = readFileSync(join(ROOT, "content", "world", "town.json"), "utf8"); // карта в начале ролика
+  return sha(JSON.stringify(ep) + audio + disclosure + town + codeHash).slice(0, 16);
 }
 
 function musicId(ep: Episode) {
@@ -174,8 +176,10 @@ async function main() {
       try {
         // постановка компилируется здесь, один раз (performance.json рядом с видео); Remotion только проигрывает трек
         const perfFile = join(ROOT, "renders", id, `${hash}.performance.json`);
-        writeFileSync(perfFile, JSON.stringify({ perf: compileEpisode(ep) }));
-        remotion(["render", bundleDir, "Performance", out, `--props=${perfFile}`, "--codec=h264"]);
+        // ролик начинается с карты: наезд к зданию первой сцены (композиция Single)
+        const first = scenesOf(ep)[0];
+        writeFileSync(perfFile, JSON.stringify({ perf: compileEpisode(ep), building: buildingFor(first.location, first.place).id }));
+        remotion(["render", bundleDir, "Single", out, `--props=${perfFile}`, "--codec=h264"]);
         // обложка Reel рядом с видео
         remotion(["still", bundleDir, "Cover", join(ROOT, "renders", id, `${hash}.cover.jpg`), `--props=${episodePath(id)}`, "--image-format=jpeg", "--jpeg-quality=90"]);
       } catch (e) {

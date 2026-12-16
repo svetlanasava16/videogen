@@ -27,7 +27,7 @@ export type Kind = "video" | "story" | "text" | "compilation";
 export const LIMITS: Record<Platform, number> = { youtube: 5000, tiktok: 2200, instagram: 2200, threads: 500, x: 280, vk: 4000 };
 /** Сколько хэштегов брать (первые N из disclosure.hashtags; #ИИ стоит в первой пятёрке). Instagram с конца 2025 допускает 5. */
 export const TAGS: Record<Platform, number> = { youtube: 15, tiktok: 8, instagram: 5, threads: 1, x: 2, vk: 10 };
-const tagsFor = (locale: Locale, platform: Platform) => disclosure().hashtags[locale].slice(0, TAGS[platform]).join(" ");
+export const tagsFor = (locale: Locale, platform: Platform) => disclosure().hashtags[locale].slice(0, TAGS[platform]).join(" ");
 
 /** Анекдот как связный текст: реплики персонажей — через тире, рассказчик — обычным абзацем. */
 export function jokeText(ep: Episode) {

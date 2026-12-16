@@ -5,6 +5,9 @@
  *   pnpm ig push [--account ig-ru] [--limit 3] [--ignore-schedule] [--dry-run] [--keep] [--direct]   (--keep: не удалять mp4 после публикации)
  *                                          — опубликовать запланированные посты (pnpm posts plan), у которых подошло время:
  *                                            загрузка mp4 с диска → обработка → публикация, AI-метка is_ai_generated=true
+ *   pnpm ig photo --file out/map/anekdotsk-karta.jpg --title "Карта Анекдотска" [--alt "…"] [--account ig-ru] — фотопост (JPEG, 4:5)
+ *   pnpm ig story [--dry-run]              — один вышедший Reel (одиночный, до 60 с, старше суток, самый просматриваемый из ещё не
+ *                                            показанных) → сторис. Раз в сутки после STORY_HOUR это же делает pnpm ig push
  *   pnpm ig link [--account ig-ru]         — посты, выложенные вручную (pnpm board), связать с медиа в Instagram по ссылке
  *   pnpm ig metrics                        — просмотры, охват, лайки, комментарии, репосты, сохранения, время просмотра → post_metrics;
  *                                            подписчики → account_metrics (то же делает pnpm metrics pull)
@@ -13,9 +16,10 @@
  */
 import { existsSync, rmSync } from "node:fs";
 import { openTunnel, type Tunnel } from "./publish/tunnel.js";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
-import { TEST_VOICES } from "@jf/core";
+import { TEST_VOICES, type Locale } from "@jf/core";
+import { disclosure, finish, tagsFor } from "./publish/captions.js";
 import { connect, schema as T, type Db } from "@jf/db";
 import * as IG from "./publish/instagram.js";
 import { ROOT } from "./util.js";
@@ -90,7 +94,7 @@ async function push(db: Db) {
   if (!accs.length) throw new Error("нет активных Instagram-аккаунтов с igUserId (pnpm ig accounts --write, pnpm db sync)");
   const limit = Number(arg("limit", "3"));
   const dry = flag("dry-run");
-  const conds = [eq(T.posts.state, "planned"), inArray(T.posts.accountId, accs.map((a) => a.id)), inArray(T.posts.kind, ["video", "compilation", "story"])];
+  const conds = [eq(T.posts.state, "planned"), inArray(T.posts.accountId, accs.map((a) => a.id)), inArray(T.posts.kind, ["video", "compilation"])];
   if (!flag("ignore-schedule")) conds.push(lte(T.posts.scheduledAt, new Date()));
   const due = await db.select().from(T.posts).where(and(...conds)).orderBy(asc(T.posts.scheduledAt)).limit(limit);
   if (!due.length) return console.log("нет постов, которым пора выходить");
@@ -110,7 +114,6 @@ async function push(db: Db) {
     if (q.used >= q.total - 1) { console.log(`· ${acc.id}: лимит ${q.used}/${q.total} за 24 ч — остальное позже`); continue; }
     let tunnel: Tunnel | undefined;
     try {
-      const kind = p.kind === "story" ? "STORIES" : "REELS";
       const cover = join(ROOT, r.path.replace(/\.mp4$/, ".cover.jpg"));
       const reuse = p.igContainerId && (await IG.containerStatus(p.igContainerId).then((s) => s.status_code === "FINISHED", () => false));
       // прямая загрузка (rupload) обрывается на видео длиннее ~30 с и не передаёт обложку — поэтому при наличии обложки
@@ -130,7 +133,7 @@ async function push(db: Db) {
       const coverUrl = tunnel && existsSync(cover) ? tunnel.url(cover) : undefined;
       const container = reuse
         ? p.igContainerId!
-        : await IG.createContainer(acc.igUserId!, { kind, caption: p.caption, coverUrl, thumbOffsetMs: 1500, videoUrl: tunnel?.url(file) });
+        : await IG.createContainer(acc.igUserId!, { kind: "REELS", caption: p.caption, coverUrl, thumbOffsetMs: 1500, videoUrl: tunnel?.url(file) });
       await db.update(T.posts).set({ igContainerId: container, state: "queued", updatedAt: new Date() }).where(eq(T.posts.id, p.id));
       if (!reuse && !viaUrl) {
         console.log(`↑ ${label}: загрузка ${(r.bytes / 1e6).toFixed(1)} МБ…`);
@@ -156,6 +159,84 @@ async function push(db: Db) {
     } finally {
       await tunnel?.close();
     }
+  }
+}
+
+/** Сторис видео через API — не длиннее 60 с; автоматическая сторис — раз в сутки, не раньше STORY_HOUR по Берлину. */
+const STORY_MAX_SEC = 60;
+const STORY_HOUR = 11;
+const DAY = 24 * 3600 * 1000;
+
+/**
+ * Одна сторис из уже вышедшего Reel. Файл берём у самого Instagram (media_url), туннель не нужен.
+ * Каждый ролик показываем один раз (в posts на эпизод одна строка kind=story). auto — вызов из push: не чаще раза в сутки,
+ * неудачная попытка тоже считается, чтобы не повторять её каждые 15 минут.
+ * Ссылку-стикер на Reel Instagram API поставить не даёт.
+ */
+async function story(db: Db, auto = false) {
+  const hour = Number(new Date().toLocaleString("en-GB", { hour: "2-digit", hour12: false, timeZone: "Europe/Berlin" }));
+  if (auto && (hour < STORY_HOUR || hour >= 22)) return;
+  for (const acc of (await igAccountsOf(db, arg("account"))).filter((a) => a.igUserId)) {
+    const shown = await db.select().from(T.posts).where(and(eq(T.posts.accountId, acc.id), eq(T.posts.kind, "story")));
+    // 23 ч, а не 24: иначе время выхода каждый день сползает
+    if (auto && shown.some((s) => Date.now() - s.createdAt.getTime() < DAY - 3600_000)) continue;
+    const used = new Set(shown.map((s) => s.episodeId));
+    const reels = await db.select({ p: T.posts, sec: T.renders.durationSec }).from(T.posts).innerJoin(T.renders, eq(T.renders.id, T.posts.renderId))
+      .where(and(eq(T.posts.accountId, acc.id), eq(T.posts.kind, "video"), eq(T.posts.state, "published"), isNotNull(T.posts.igMediaId), lte(T.posts.publishedAt, new Date(Date.now() - DAY))));
+    const fit = reels.filter((r) => r.p.episodeId && !used.has(r.p.episodeId) && r.sec <= STORY_MAX_SEC);
+    const views = new Map<number, number>();
+    for (const r of fit) {
+      const [m] = await db.select().from(T.postMetrics).where(eq(T.postMetrics.postId, r.p.id)).orderBy(desc(T.postMetrics.capturedAt)).limit(1);
+      views.set(r.p.id, m?.views ?? 0);
+    }
+    const best = fit.sort((a, b) => views.get(b.p.id)! - views.get(a.p.id)!)[0]?.p;
+    if (!best) { if (!auto) console.log(`${acc.id}: нет подходящих роликов для сторис`); continue; }
+    const label = `сторис «${best.title}» (${views.get(best.id)} просмотров) ${best.url}`;
+    if (flag("dry-run")) { console.log(`· ${label}`); continue; }
+    const [row] = await db.insert(T.posts).values({
+      accountId: acc.id, episodeId: best.episodeId, renderId: best.renderId, kind: "story", caption: "", title: best.title,
+      disclosureVersion: best.disclosureVersion, state: "queued", scheduledAt: new Date(),
+    }).returning();
+    await finishPost(db, row.id, acc.igUserId!, label, async () => {
+      const videoUrl = await IG.mediaFileUrl(best.igMediaId!);
+      if (!videoUrl) throw new Error("Instagram не отдал файл ролика (media_url)");
+      return IG.createContainer(acc.igUserId!, { kind: "STORIES", videoUrl });
+    });
+  }
+}
+
+/** Контейнер → обработка → публикация → запись в posts (сторис и фото). */
+async function finishPost(db: Db, id: number, igUserId: string, label: string, create: () => Promise<string>) {
+  try {
+    const container = await create();
+    await db.update(T.posts).set({ igContainerId: container, updatedAt: new Date() }).where(eq(T.posts.id, id));
+    await IG.waitReady(container, 600, 5);
+    const mediaId = await IG.publish(igUserId, container);
+    const m = await IG.media(mediaId).catch(() => undefined);
+    await db.update(T.posts).set({ state: "published", igMediaId: mediaId, url: m?.permalink ?? null, publishedAt: new Date(), updatedAt: new Date() }).where(eq(T.posts.id, id));
+    console.log(`✓ ${label} → ${m?.permalink ?? mediaId}${m?.is_ai_generated ? " (AI-метка)" : ""}`);
+  } catch (e) {
+    const msg = (e as Error).message;
+    await db.update(T.posts).set({ state: "error", error: msg.slice(0, 500), updatedAt: new Date() }).where(eq(T.posts.id, id));
+    console.error(`✗ ${label}: ${msg}`);
+    process.exitCode = 1;
+  }
+}
+
+/** Фотопост с диска (карта города и т. п.): подпись — название и хэштеги, как у роликов. */
+async function photo(db: Db) {
+  const file = arg("file") && resolve(process.env.INIT_CWD ?? ROOT, arg("file")!), title = arg("title");
+  if (!file || !title || !existsSync(file) || !/\.jpe?g$/i.test(file)) throw new Error("нужны --file <существующий .jpg> и --title");
+  const [acc] = (await igAccountsOf(db, arg("account", "ig-ru"))).filter((a) => a.igUserId);
+  if (!acc) throw new Error("нет такого Instagram-аккаунта с igUserId");
+  const caption = finish(`${title}\n\n${tagsFor(acc.locale as Locale, "instagram")}`);
+  if (flag("dry-run")) return console.log(`· ${acc.id}: ${file}\n${caption}`);
+  const tunnel = await openTunnel([file]);
+  try {
+    const [row] = await db.insert(T.posts).values({ accountId: acc.id, kind: "image", caption, title, disclosureVersion: disclosure().version, state: "queued", scheduledAt: new Date() }).returning();
+    await finishPost(db, row.id, acc.igUserId!, `фото «${title}»`, () => IG.createImageContainer(acc.igUserId!, { imageUrl: tunnel.url(file), caption, altText: arg("alt") }));
+  } finally {
+    await tunnel.close();
   }
 }
 
@@ -216,11 +297,17 @@ if (process.argv[1]?.endsWith("ig.ts")) {
   try {
     if (cmd === "doctor") await doctor(db);
     else if (cmd === "accounts") await accounts();
-    else if (cmd === "push") await push(db);
+    else if (cmd === "push") {
+      await push(db);
+      // после роликов по расписанию — одна сторис в сутки
+      if (!flag("dry-run")) await story(db, true);
+    }
+    else if (cmd === "story") await story(db);
+    else if (cmd === "photo") await photo(db);
     else if (cmd === "link") await link(db);
     else if (cmd === "metrics") await pullInstagram(db);
     else {
-      console.error("usage: pnpm ig doctor|accounts [--write]|push [--account ig-ru] [--limit 3] [--ignore-schedule] [--dry-run] [--keep] [--direct]|link|metrics");
+      console.error("usage: pnpm ig doctor|accounts [--write]|push [--account ig-ru] [--limit 3] [--ignore-schedule] [--dry-run] [--keep] [--direct]|photo --file --title|story [--dry-run]|link|metrics");
       process.exitCode = 1;
     }
   } finally {

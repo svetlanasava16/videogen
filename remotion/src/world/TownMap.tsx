@@ -201,13 +201,25 @@ const RouteLine = ({ route, progress, marker }: { route: TownRoute; progress: nu
   );
 };
 
-/** Карта целиком; highlight — здание, к которому летим (подсветка); route — путь пролёта по графу и пройденная доля. */
-export const TownMap = ({ viewBox, locale, highlight, labels = true, route }: { viewBox: string; locale: Locale; highlight?: string; labels?: boolean; route?: { route: TownRoute; progress: number } }) => (
+/** Мост через реку: настил с досками, перила. */
+const Bridge = () => (
+  <g transform={`translate(${W / 2} ${RIVER})`}>
+    <rect x={-58} y={-84} width={116} height={172} rx={8} fill="#b98a5c" />
+    {[-64, -38, -12, 14, 40, 66].map((y) => <rect key={y} x={-58} y={y} width={116} height={5} fill={C.roof2} />)}
+    {[-66, 54].map((x) => <rect key={x} x={x} y={-92} width={12} height={188} rx={6} fill={C.roof2} />)}
+  </g>
+);
+
+/**
+ * Карта целиком; stretch — растянуть расстановку по ширине (здания не искажаются) и увеличить подписи: афиша 4:5
+ * (композиция TownPoster); highlight — здание, к которому летим (подсветка); route — путь пролёта по графу и пройденная доля. */
+export const TownMap = ({ viewBox, locale, highlight, labels = true, route, stretch = 1, labelSize = 44 }: { viewBox: string; locale: Locale; highlight?: string; labels?: boolean; route?: { route: TownRoute; progress: number }; stretch?: number; labelSize?: number }) => (
   <svg viewBox={viewBox} width="100%" height="100%" preserveAspectRatio="xMidYMid slice" style={{ position: "absolute", inset: 0 }}>
+    <g transform={stretch === 1 ? undefined : `scale(${stretch} 1)`}>
     {/* небо и облака небес */}
     <rect x={-W} y={-H} width={W * 3} height={H * 3} fill={C.sky} />
     <rect x={-W} y={480} width={W * 3} height={RIVER - 480} fill={C.grass2} />
-    <rect x={-W} y={RIVER + 60} width={W * 3} height={3200 - RIVER - 60} fill={C.grass} />
+    <rect x={-W} y={RIVER} width={W * 3} height={3200 - RIVER} fill={C.grass} />
     <ellipse cx={W / 2} cy={480} rx={W} ry={80} fill={C.cloud} />
     {[[200, 120], [700, 80], [1350, 110], [1850, 70]].map(([x, y]) => <ellipse key={x} cx={x} cy={y} rx={120} ry={40} fill={C.cloud} opacity={0.9} />)}
     <rect x={0} y={0} width={640} height={440} fill={C.space} rx={40} />
@@ -216,30 +228,35 @@ export const TownMap = ({ viewBox, locale, highlight, labels = true, route }: { 
     <rect x={120} y={760} width={520} height={160} rx={30} fill={C.field} opacity={0.6} />
     {/* река и мост */}
     <path d={`M${-W} ${RIVER} C ${W * 0.3} ${RIVER - 60}, ${W * 0.7} ${RIVER + 80}, ${W * 2} ${RIVER}`} stroke={C.river} strokeWidth={90} fill="none" />
-    <rect x={W / 2 - 70} y={RIVER - 60} width={140} height={120} fill={C.roof2} />
+    <Bridge />
     {/* дороги */}
-    {[1720, 2180, 2640].map((y) => <rect key={y} x={0} y={y} width={W} height={60} fill={C.road} />)}
+    {[1720, 2180, 2640].map((y) => <rect key={y} x={-W} y={y} width={W * 3} height={60} fill={C.road} />)}
     <rect x={W / 2 - 30} y={RIVER + 60} width={60} height={3000 - RIVER} fill={C.road} />
-    {[1720, 2180, 2640].map((y) => Array.from({ length: 12 }).map((_, i) => <rect key={`${y}-${i}`} x={40 + i * 170} y={y + 27} width={80} height={6} fill={C.roadLine} />))}
+    {[1720, 2180, 2640].map((y) => Array.from({ length: 36 }).map((_, i) => <rect key={`${y}-${i}`} x={40 + (i - 12) * 170} y={y + 27} width={80} height={6} fill={C.roadLine} />))}
     {/* подземелье */}
     <rect x={-W} y={3200} width={W * 3} height={H} fill={C.hell} />
     <path d={`M${-W} 3200 Q ${W / 2} 3150 ${W * 2} 3200`} fill={C.dark} />
+    </g>
     {/* деревья для уюта */}
-    {[[150, 1480], [1900, 1500], [150, 1950], [1950, 2400], [700, 2800], [1300, 2820]].map(([x, y]) => <Tree key={`${x}${y}`} x={x} y={y} s={1.2} />)}
+    {[[150, 1480], [1900, 1500], [150, 1950], [1950, 2400], [700, 2800], [1300, 2820]].map(([x, y]) => <Tree key={`${x}${y}`} x={x * stretch} y={y} s={1.2} />)}
     {route && <RouteLine {...route} />}
     {/* здания */}
     {town.buildings.map((b) => (
-      <g key={b.id} transform={`translate(${b.x} ${b.y})`}>
+      <g key={b.id} transform={`translate(${b.x * stretch} ${b.y})`}>
         {highlight === b.id && <ellipse cx={0} cy={-6} rx={240} ry={70} fill="#fff6c8" opacity={0.55} />}
         <Icon b={b} />
-        {labels && (
-          <text x={0} y={52} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={44}
-            fill={b.type === "hell" || b.type === "space" ? "#fff" : C.ink} stroke={b.type === "hell" || b.type === "space" ? C.ink : "#fff"} strokeWidth={10} paintOrder="stroke">
-            {b.name[locale]}
-          </text>
-        )}
       </g>
     ))}
+    {/* подписи — поверх всех зданий, чтобы соседи их не закрывали */}
+    {labels && town.buildings.map((b) => {
+      const light = b.type === "hell" || b.type === "space";
+      return (
+        <text key={b.id} x={b.x * stretch} y={b.y + labelSize + 8} textAnchor="middle" fontFamily={FONT} fontWeight={800} fontSize={labelSize}
+          fill={light ? "#fff" : C.ink} stroke={light ? C.ink : "#fff"} strokeWidth={10} paintOrder="stroke">
+          {b.name[locale]}
+        </text>
+      );
+    })}
     {route && <RouteLine {...route} marker />}
   </svg>
 );

@@ -4,6 +4,8 @@ import { Episode } from "@jf/core";
 import demo from "../../content/episodes/demo-ru.json";
 import { Joke, PerformanceView, performanceOf } from "./Joke";
 import type { Performance } from "@jf/player";
+import { Single, type SingleProps } from "./Single";
+import { SINGLE_LEAD } from "./world/intro";
 import { Cast } from "./Cast";
 import { Acts } from "./Acts";
 import { Outfits, outfitsSize } from "./Outfits";
@@ -11,7 +13,7 @@ import { Locations } from "./Locations";
 import { BackdropLayer } from "./art/BackdropLayer";
 import { Cover, type CoverProps } from "./Cover";
 import { Avatar } from "./Avatar";
-import { TownPreview } from "./world/Flyover";
+import { TownPoster, TownPreview } from "./world/Flyover";
 import { FlyoverPreview } from "./world/FlyoverPreview";
 import { Compilation, CompilationProps, compilationLayout } from "./Compilation";
 import demo2 from "../../content/episodes/test-scenes.ru.json";
@@ -47,6 +49,12 @@ export const Root = () => (
     calculateMetadata={({ props }) => ({ durationInFrames: (props as { frames?: number }).frames ?? 48 })} />
   <Composition id="Avatar" component={Avatar} width={1080} height={1080} fps={30} durationInFrames={1} defaultProps={{ bg: "#17171c", color: "#fff", dot: "#e0a030" }} />
   <Composition id="Town" component={TownPreview} width={1080} height={1920} fps={30} durationInFrames={1} defaultProps={{ locale: "ru" as const }} />
+  <Composition id="TownPoster" component={TownPoster} width={1080} height={1350} fps={30} durationInFrames={1} defaultProps={{ locale: "ru" as const }} />
+  <Composition id="Single" component={Single} width={1080} height={1920} fps={30} durationInFrames={1} defaultProps={{ perf: performanceOf(defaultEpisode), building: "home" }}
+    calculateMetadata={({ props }) => {
+      const p = (props as SingleProps).perf;
+      return { durationInFrames: p.frames + SINGLE_LEAD, width: p.width, height: p.height, fps: p.fps };
+    }} />
   <Composition id="Cover" component={Cover} width={1080} height={1920} fps={30} durationInFrames={1} defaultProps={defaultEpisode as CoverProps}
     calculateMetadata={({ props }) => ({ props: { ...Episode.parse(props), coverBadge: (props as CoverProps).coverBadge } })} />
   <Composition

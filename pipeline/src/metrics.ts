@@ -74,7 +74,7 @@ async function report(db: Db) {
            m.raw, r.duration_sec, p.compilation_id
     from posts p join accounts a on a.id = p.account_id left join episodes e on e.id = p.episode_id left join ${latest} m on m.post_id = p.id
     left join renders r on r.id = p.render_id
-    where p.state = 'published'`)) as any[];
+    where p.state = 'published' and p.kind not in ('story', 'image')`)) as any[];
   const eng = (r: any) => Number(r.likes) + Number(r.comments) * 2 + Number(r.shares) * 3 + Number(r.saves) * 2;
   const by = (key: (r: any) => string) => {
     const g = new Map<string, { n: number; views: number; eng: number }>();
