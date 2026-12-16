@@ -1,0 +1,31 @@
+{
+  "name": "@jf/anim-lab",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "still": "remotion still src/index.ts Lab ../../out/anim-lab.png --frame=20",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.545",
+    "@remotion/lottie": "4.0.545",
+    "@tweenjs/tween.js": "25.0.0",
+    "animejs": "5.1.0",
+    "canvas-sketch": "0.7.8",
+    "lottie-web": "5.13.0",
+    "motion": "15.0.3",
+    "ola": "1.2.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "4.0.545",
+    "shifty": "3.0.9",
+    "two.js": "0.8.26"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.6.0"
+  }
+}
