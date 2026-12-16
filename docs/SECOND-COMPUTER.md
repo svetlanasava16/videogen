@@ -28,6 +28,11 @@ pnpm disk pull          # база и ролики с диска
 pnpm db status && pnpm ig doctor
 ```
 
+Скилл Remotion для Claude Code (справочник по анимации, переходам, эффектам; в git его нет):
+```bash
+git clone --depth 1 https://github.com/remotion-dev/skills /tmp/remotion-skills && cp -R /tmp/remotion-skills/skills/remotion-best-practices .claude/skills/
+```
+
 ## Публикует только один компьютер
 Расписание (`com.anek.ig`, launchd) должно работать **на одной машине**: базы у компьютеров отдельные, и два расписания выложат каждый ролик дважды. Порядок переезда:
 1. здесь: `launchctl unload ~/Library/LaunchAgents/com.anek.ig.plist` и то же для `com.anek.metrics.plist`;
