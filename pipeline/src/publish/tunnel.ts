@@ -37,15 +37,54 @@ function serve(files: string[], token: string): Promise<{ server: Server; port: 
   return new Promise((ok, fail) => server.once("error", fail).listen(0, "127.0.0.1", () => ok({ server, port: (server.address() as { port: number }).port })));
 }
 
-/** Поднять туннель для files; url(file) — публичная ссылка. Обязательно close() после публикации. */
-export async function openTunnel(files: string[], tries = 3): Promise<Tunnel> {
-  for (let i = 1; ; i++) {
-    try { return await openOnce(files); } catch (e) {
-      if (i >= tries) throw e;
-      console.log(`  cloudflared: ${(e as Error).message}; ещё попытка через 10 с`);
-      await new Promise((r) => setTimeout(r, 10_000));
+/**
+ * Поднять туннель для files; url(file) — публичная ссылка. Обязательно close() после публикации.
+ * Сначала Cloudflare (две попытки), потом запасной Pinggy (ssh, без аккаунта, ссылка живёт 60 минут): 16.12.2026
+ * Cloudflare больше получаса выдавал адреса, которых нет в DNS. Pinggy отдаёт больше 1 МБ/с; localhost.run
+ * не подошёл: без оплаты режет скорость до ~0,5 КБ/с.
+ */
+export async function openTunnel(files: string[]): Promise<Tunnel> {
+  const plan = [openOnce, openOnce, openSsh, openSsh];
+  for (let i = 0; ; i++) {
+    try { return await plan[i](files); } catch (e) {
+      if (i + 1 >= plan.length) throw e;
+      console.log(`  ${(e as Error).message}; ещё попытка${plan[i + 1] === openSsh ? " через Pinggy" : ""}`);
+      await new Promise((r) => setTimeout(r, 5_000));
     }
   }
+}
+
+/** Запасной туннель: ssh -R к Pinggy. Наружу виден тот же сервер: только files и только по секретному пути. */
+async function openSsh(files: string[], timeoutSec = 40): Promise<Tunnel> {
+  const token = randomBytes(16).toString("hex");
+  const { server, port } = await serve(files, token);
+  const proc = spawn("ssh", [
+    "-p", "443", "-T", "-F", "/dev/null", "-o", "StrictHostKeyChecking=accept-new", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=20",
+    "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "IdentityFile=/dev/null", "-R", `0:127.0.0.1:${port}`, "anon@free.pinggy.io",
+  ], { stdio: ["ignore", "pipe", "pipe"] });
+  const close = async () => { proc.kill(); server.closeAllConnections(); await new Promise<void>((r) => server.close(() => r())); };
+  try {
+    let log = "";
+    const base = await new Promise<string>((ok, fail) => {
+      const timer = setTimeout(() => fail(new Error(`Pinggy: нет ссылки за ${timeoutSec} с`)), timeoutSec * 1000);
+      const onData = (b: Buffer) => {
+        log = (log + b.toString()).slice(-20_000);
+        const u = log.match(/https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:pinggy\.net|pinggy-free\.link|pinggy\.link)/);
+        if (u) { clearTimeout(timer); ok(u[0]); }
+      };
+      proc.stdout.on("data", onData); proc.stderr.on("data", onData);
+      proc.once("error", (e) => { clearTimeout(timer); fail(new Error(`Pinggy: ssh не запустился: ${e.message}`)); });
+      proc.once("exit", (c) => { clearTimeout(timer); fail(new Error(`Pinggy: ssh завершился (код ${c})`)); });
+    });
+    const url = (file: string) => `${base}/${token}/${encodeURIComponent(basename(file))}`;
+    // ссылка должна отдавать сам файл, а не страницу сервиса
+    for (let i = 0; i < 6; i++) {
+      const size = await fetch(url(files[0]), { method: "HEAD", signal: AbortSignal.timeout(10_000) }).then((r) => (r.ok ? Number(r.headers.get("content-length")) : 0), () => 0);
+      if (size === statSync(files[0]).size) return { url, close };
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    throw new Error("Pinggy: ссылка не отдаёт файл");
+  } catch (e) { await close(); throw e; }
 }
 
 async function openOnce(files: string[], timeoutSec = 60): Promise<Tunnel> {
@@ -72,12 +111,12 @@ async function openOnce(files: string[], timeoutSec = 60): Promise<Tunnel> {
   // Имя *.trycloudflare.com появляется в DNS через 10–60 с. Ждём через DNS-over-HTTPS, а не обычным запросом:
   // ранний запрос через системный резолвер кэширует «нет такого имени» (NXDOMAIN) на минуты.
   const host = new URL(base).hostname;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 30; i++) {
     const found = await fetch(`https://cloudflare-dns.com/dns-query?name=${host}&type=A`, { headers: { accept: "application/dns-json" } })
       .then((r) => r.json() as Promise<{ Answer?: unknown[] }>).then((j) => !!j.Answer?.length, () => false);
     if (found) { await new Promise((r) => setTimeout(r, 3000)); return { url, close }; }
     await new Promise((r) => setTimeout(r, 3000));
   }
   await close();
-  throw new Error("туннель не появился в DNS за 3 минуты");
+  throw new Error("cloudflared: туннель не появился в DNS за полторы минуты");
 }

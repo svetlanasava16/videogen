@@ -122,7 +122,7 @@ async function push(db: Db) {
       // или длинном видео ссылка через cloudflared (--direct: всегда rupload, без обложки)
       const viaUrl = !reuse && !flag("direct") && (r.durationSec > DIRECT_MAX_SEC || existsSync(cover));
       if (viaUrl) {
-        console.log(`↑ ${label}: ${(r.bytes / 1e6).toFixed(1)} МБ, ${r.durationSec.toFixed(0)} с — по ссылке (cloudflared)…`);
+        console.log(`↑ ${label}: ${(r.bytes / 1e6).toFixed(1)} МБ, ${r.durationSec.toFixed(0)} с — по ссылке (туннель)…`);
         try { tunnel = await openTunnel(existsSync(cover) ? [file, cover] : [file]); } catch (e) {
           // до Instagram дело не дошло: пост остаётся planned, следующий запуск (launchd, 15 мин) попробует снова
           const msg = `туннель: ${(e as Error).message}`;
