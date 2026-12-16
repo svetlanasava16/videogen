@@ -94,3 +94,10 @@ Schedule: `infra/launchd/com.anek.metrics.plist` (sync + pull + report every 6 h
 ## Useful SQL (`docker exec -it anek-db psql -U anek -d anek`)
 - what went where: `select account_id, episode_id, state, scheduled_at, url from posts order by scheduled_at desc limit 50;`
 - best jokes across platforms: `select e.joke_id, sum(m.views) from posts p join episodes e on e.id=p.episode_id join (select distinct on (post_id) * from post_metrics order by post_id, captured_at desc) m on m.post_id=p.id group by 1 order by 2 desc limit 20;`
+
+## Map intro, stories, Threads, storage
+- Every single Reel opens with a zoom over the town map to the first scene's building (composition `Single`, automatic in `pnpm render`).
+- One published Reel a day goes to Stories automatically from `pnpm ig push`; manual: `pnpm ig story [--dry-run]`. Photo post: `pnpm ig photo --file --title`.
+- Threads joke texts: `pnpm threads doctor|push|refresh`, plan with `pnpm posts plan --account th-ru` only once the token is in `.env` (docs/THREADS.md).
+- Database + renders outside git: `pnpm disk push|pull|status` (docs/SECOND-COMPUTER.md). Only ONE computer may run the posting schedule.
+- `pnpm render <ids> --force`: put `--force` after the ids (an id right after a flag is ignored).

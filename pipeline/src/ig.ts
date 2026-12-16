@@ -23,6 +23,7 @@ import { TEST_VOICES, type Locale } from "@jf/core";
 import { disclosure, finish, tagsFor } from "./publish/captions.js";
 import { connect, schema as T, type Db } from "@jf/db";
 import * as IG from "./publish/instagram.js";
+import { pushThreads } from "./threads.js";
 import { ROOT } from "./util.js";
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -316,8 +317,8 @@ if (process.argv[1]?.endsWith("ig.ts")) {
     else if (cmd === "accounts") await accounts();
     else if (cmd === "push") {
       await push(db);
-      // после роликов по расписанию — одна сторис в сутки
-      if (!flag("dry-run")) await story(db, true);
+      // после роликов по расписанию — одна сторис в сутки и тексты в Threads (если есть токен)
+      if (!flag("dry-run")) { await story(db, true); await pushThreads(db); }
     }
     else if (cmd === "story") await story(db);
     else if (cmd === "photo") await photo(db);

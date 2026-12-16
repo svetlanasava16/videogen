@@ -51,11 +51,10 @@ export const finish = (s: string) => plain(softenMat(s)).replace(/\n{3,}/g, "\n\
 
 /** Подпись поста. originalText — исходный текст анекдота на языке оригинала: идёт в подпись дословно. */
 export function caption(ep: Episode, platform: Platform, kind: Kind, opts: { translated: boolean; originalText?: string }) {
-  const d = disclosure();
   const tags = tagsFor(ep.locale, platform);
-  const note = [kind === "text" ? d.text[ep.locale] : d.video[ep.locale], opts.translated ? d.translated[ep.locale] : ""].filter(Boolean).join(" ");
   const body = opts.originalText && !opts.translated ? opts.originalText.trim() : jokeText(ep);
-  if (kind === "text") return finish(`${body}\n\n${note}`);
+  // Threads: только сам анекдот; кто мы и что персонажи вымышлены — в шапке профиля
+  if (kind === "text") return finish(body);
   // видео: текст анекдота не идёт — он только в Threads (kind text)
   // Минимум: название + хэштеги. Маркировка — AI-метка площадки (is_ai_generated) и шапка профиля
   return finish(`${ep.title}\n\n${tags}`);

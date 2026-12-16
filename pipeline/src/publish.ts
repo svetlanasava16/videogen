@@ -92,7 +92,7 @@ async function plan(db: Db) {
   // кандидаты: не публиковались на этом аккаунте; для видео — уже отрендерены; текст влезает в лимит
   const pool = rows
     .filter((r) => !used.has(r.ep.id))
-    .filter((r) => kind === "text" || rendered.has(r.ep.id))
+    .filter((r) => (kind === "text" ? r.jokeLocale === acc.locale : rendered.has(r.ep.id))) // тексты — только оригиналы, без переводов
     .map((r) => {
       const ep = toEpisode(r.ep);
       const translated = r.jokeLocale !== ep.locale;
