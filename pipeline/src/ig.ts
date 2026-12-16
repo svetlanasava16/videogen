@@ -118,7 +118,14 @@ async function push(db: Db) {
       const viaUrl = !reuse && !flag("direct") && (r.durationSec > DIRECT_MAX_SEC || existsSync(cover));
       if (viaUrl) {
         console.log(`↑ ${label}: ${(r.bytes / 1e6).toFixed(1)} МБ, ${r.durationSec.toFixed(0)} с — по ссылке (cloudflared)…`);
-        tunnel = await openTunnel(existsSync(cover) ? [file, cover] : [file]);
+        try { tunnel = await openTunnel(existsSync(cover) ? [file, cover] : [file]); } catch (e) {
+          // до Instagram дело не дошло: пост остаётся planned, следующий запуск (launchd, 15 мин) попробует снова
+          const msg = `туннель: ${(e as Error).message}`;
+          await db.update(T.posts).set({ error: msg.slice(0, 500), updatedAt: new Date() }).where(eq(T.posts.id, p.id));
+          console.error(`· ${label}: ${msg}; повтор при следующем запуске`);
+          process.exitCode = 1;
+          continue;
+        }
       }
       const coverUrl = tunnel && existsSync(cover) ? tunnel.url(cover) : undefined;
       const container = reuse
