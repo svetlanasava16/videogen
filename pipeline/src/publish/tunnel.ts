@@ -44,7 +44,9 @@ function serve(files: string[], token: string): Promise<{ server: Server; port: 
  * не подошёл: без оплаты режет скорость до ~0,5 КБ/с.
  */
 export async function openTunnel(files: string[]): Promise<Tunnel> {
-  const plan = [openOnce, openOnce, openSsh, openSsh];
+  // Сначала Pinggy: с декабря 2026 ссылки Cloudflare quick tunnel то не резолвятся, то Instagram не может по ним скачать
+  // файл (ошибка 2207077). ANEK_TUNNEL=cloudflare — прежний порядок (Cloudflare, потом Pinggy).
+  const plan = process.env.ANEK_TUNNEL === "cloudflare" ? [openOnce, openOnce, openSsh, openSsh] : [openSsh, openSsh, openOnce, openOnce];
   for (let i = 0; ; i++) {
     try { return await plan[i](files); } catch (e) {
       if (i + 1 >= plan.length) throw e;
