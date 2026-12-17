@@ -71,7 +71,7 @@ async function report(db: Db) {
   const rows = (await db.execute(sql`
     select p.id, p.account_id, a.platform, a.locale, p.kind, p.episode_id, e.title, e.location, e.cast, p.url, p.published_at,
            coalesce(m.views,0) views, coalesce(m.likes,0) likes, coalesce(m.comments,0) comments, coalesce(m.shares,0) shares, coalesce(m.saves,0) saves,
-           m.raw, r.duration_sec, p.compilation_id
+           m.raw, r.duration_sec, r.intro, p.compilation_id
     from posts p join accounts a on a.id = p.account_id left join episodes e on e.id = p.episode_id left join ${latest} m on m.post_id = p.id
     left join renders r on r.id = p.render_id
     where p.state = 'published' and p.kind not in ('story', 'image')`)) as any[];
@@ -120,6 +120,8 @@ async function report(db: Db) {
     "### Формат", "", expHead, ...exp((r) => (r.kind === "compilation" ? "сборник" : "один анекдот")), "",
     "### Длина", "", expHead, ...exp((r) => bucket(dur(r))), "",
     "### Время выхода", "", expHead, ...exp(slot), "",
+    "### Карта в начале", "", "Одиночные анекдоты: наезд по карте Анекдотска (1,3 с) или сразу анекдот. С 17.12.2026 ролики чередуются.", "", expHead,
+    ...exp((r) => (r.kind === "compilation" ? "сборник" : r.intro === "map" ? "с картой" : "без карты")), "",
     "## По площадкам", "", head, ...by((r) => r.platform), "",
     "## По языкам", "", head, ...by((r) => r.locale), "",
     "## По фону", "", head, ...by((r) => r.location ?? "—"), "",

@@ -101,6 +101,8 @@ export const renders = pgTable("renders", {
   gitSha: text("git_sha"),
   musicAssetId: text("music_asset_id"),
   voice: text("voice"), // none | elevenlabs | comfy
+  /** Начало ролика: map — наезд по карте Анекдотска, none — сразу анекдот (эксперимент, docs/EXPERIMENTS.md). */
+  intro: text("intro"),
   createdAt: created(),
 }, (t) => [uniqueIndex("renders_episode_hash_idx").on(t.episodeId, t.contentHash)]);
 

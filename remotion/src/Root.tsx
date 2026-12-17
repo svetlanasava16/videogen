@@ -53,7 +53,7 @@ export const Root = () => (
   <Composition id="Single" component={Single} width={1080} height={1920} fps={30} durationInFrames={1} defaultProps={{ perf: performanceOf(defaultEpisode), building: "home" }}
     calculateMetadata={({ props }) => {
       const p = (props as SingleProps).perf;
-      return { durationInFrames: p.frames + SINGLE_LEAD, width: p.width, height: p.height, fps: p.fps };
+      return { durationInFrames: p.frames + ((props as SingleProps).intro === false ? 0 : SINGLE_LEAD), width: p.width, height: p.height, fps: p.fps };
     }} />
   <Composition id="Cover" component={Cover} width={1080} height={1920} fps={30} durationInFrames={1} defaultProps={defaultEpisode as CoverProps}
     calculateMetadata={({ props }) => ({ props: { ...Episode.parse(props), coverBadge: (props as CoverProps).coverBadge } })} />

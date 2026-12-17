@@ -1,6 +1,7 @@
 /**
  * Рендер эпизодов в MP4 и учёт в базе (таблица renders).
  *   pnpm render <episodeId…>                    — конкретные эпизоды
+ *   pnpm render <episodeId…> --no-intro         — без карты в начале (эксперимент, docs/EXPERIMENTS.md)
  *   pnpm render --compilation <id> [--force]     — сборник из content/compilations/<id>.json
  *   pnpm render --top 10 --locale ru [--voiced] [--force]   — самые популярные анекдоты языка без актуального рендера
  *                                                (--voiced: только полностью озвученные эпизоды)
@@ -40,11 +41,11 @@ function treeHash(dir: string): string {
 const episodePath = (id: string) => join(ROOT, "content", "episodes", `${id}.json`);
 const loadEpisode = (id: string) => Episode.parse(JSON.parse(readFileSync(episodePath(id), "utf8")));
 
-export function renderHash(ep: Episode, codeHash: string) {
+export function renderHash(ep: Episode, codeHash: string, intro = true) {
   const audio = readFileSync(join(ROOT, "content", "audio.json"), "utf8");
   const disclosure = readFileSync(join(ROOT, "content", "disclosure.json"), "utf8");
   const town = readFileSync(join(ROOT, "content", "world", "town.json"), "utf8"); // карта в начале ролика
-  return sha(JSON.stringify(ep) + audio + disclosure + town + codeHash).slice(0, 16);
+  return sha(JSON.stringify(ep) + audio + disclosure + town + codeHash + (intro ? "" : "no-intro")).slice(0, 16);
 }
 
 function musicId(ep: Episode) {
@@ -126,6 +127,7 @@ async function main() {
   try {
     let ids = process.argv.slice(2).filter((a, i, all) => !a.startsWith("--") && !all[i - 1]?.startsWith("--"));
     const force = process.argv.includes("--force");
+    const intro = !process.argv.includes("--no-intro");
     const codeHash = treeHash(join(REMOTION, "src"));
     const explicit = ids.length > 0;
     if (!ids.length) {
@@ -144,13 +146,13 @@ async function main() {
       ids = rows
         .map((r) => r.id)
         .filter((id) => !voicedOnly || loadEpisode(id).lines.every((l) => l.audio))
-        .filter((id) => force || !done.has(`${id}:${renderHash(loadEpisode(id), codeHash)}`))
+        .filter((id) => force || !done.has(`${id}:${renderHash(loadEpisode(id), codeHash, intro)}`))
         .slice(0, top);
     }
     if (explicit && !force) {
       const done = new Set((await db.select({ e: T.renders.episodeId, h: T.renders.contentHash }).from(T.renders)).map((r) => `${r.e}:${r.h}`));
       const before = ids;
-      ids = ids.filter((id) => !done.has(`${id}:${renderHash(loadEpisode(id), codeHash)}`));
+      ids = ids.filter((id) => !done.has(`${id}:${renderHash(loadEpisode(id), codeHash, intro)}`));
       for (const id of before) if (!ids.includes(id)) console.log(`${id}: up to date`);
     }
     if (!ids.length) return console.log("nothing to render");
@@ -163,7 +165,7 @@ async function main() {
 
     for (const id of ids) {
       const ep = loadEpisode(id);
-      const hash = renderHash(ep, codeHash);
+      const hash = renderHash(ep, codeHash, intro);
       const exists = await db.select({ id: T.renders.id }).from(T.renders).where(and(eq(T.renders.episodeId, id), eq(T.renders.contentHash, hash)));
       if (exists.length && !force) {
         console.log(`${id}: up to date`);
@@ -176,9 +178,9 @@ async function main() {
       try {
         // постановка компилируется здесь, один раз (performance.json рядом с видео); Remotion только проигрывает трек
         const perfFile = join(ROOT, "renders", id, `${hash}.performance.json`);
-        // ролик начинается с карты: наезд к зданию первой сцены (композиция Single)
+        // ролик начинается с карты: наезд к зданию первой сцены (композиция Single); --no-intro — сразу анекдот
         const first = scenesOf(ep)[0];
-        writeFileSync(perfFile, JSON.stringify({ perf: compileEpisode(ep), building: buildingFor(first.location, first.place).id }));
+        writeFileSync(perfFile, JSON.stringify({ perf: compileEpisode(ep), building: buildingFor(first.location, first.place).id, intro }));
         remotion(["render", bundleDir, "Single", out, `--props=${perfFile}`, "--codec=h264"]);
         // обложка Reel рядом с видео
         remotion(["still", bundleDir, "Cover", join(ROOT, "renders", id, `${hash}.cover.jpg`), `--props=${episodePath(id)}`, "--image-format=jpeg", "--jpeg-quality=90"]);
@@ -190,6 +192,7 @@ async function main() {
         episodeId: id, path: rel, sha256: sha(readFileSync(out)), bytes: statSync(out).size,
         durationSec: Math.round(framesOf(out) * 100) / 100, width: ep.format.width, height: ep.format.height, fps: ep.format.fps,
         contentHash: hash, gitSha, musicAssetId: musicId(ep) ? `audio:${musicId(ep)}` : null, voice: ep.lines.find((l) => l.audio)?.audio?.provider ?? "none",
+        intro: intro ? "map" : "none",
       };
       if (exists.length) await db.update(T.renders).set(row).where(inArray(T.renders.id, exists.map((e) => e.id)));
       else await db.insert(T.renders).values(row);
